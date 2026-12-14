@@ -63,6 +63,10 @@ type
     FRollKind: array[1..9] of string;
     FRollIndex: array[1..9] of Integer;
     FRollUsed: array[1..9] of Boolean;
+    FTalentEn: TStringList;
+    FRollIds: array[1..9] of TStringList;
+    procedure PrepareKeys;
+    function RollId(SlotN: Integer): string;
     function RollLabel(Index: Integer): TLabel;
     function RollCombo(Index: Integer): TComboBox;
     function RollEdit(Index: Integer): TEdit;
@@ -70,6 +74,7 @@ type
     procedure BuildRolls(const Template: TItem);
     procedure ApplyExisting;
   public
+    destructor Destroy; override;
     function Execute(ACat: TCatalog; var Item: TItem; Creating: Boolean): Boolean;
   end;
 
@@ -81,6 +86,39 @@ var
 implementation
 
 {$R *.lfm}
+
+destructor TfrmItemEdit.Destroy;
+var
+  SlotN: Integer;
+begin
+  FTalentEn.Free;
+  for SlotN := 1 to 9 do
+    FRollIds[SlotN].Free;
+  inherited Destroy;
+end;
+
+procedure TfrmItemEdit.PrepareKeys;
+var
+  SlotN: Integer;
+begin
+  if FTalentEn = nil then
+    FTalentEn := TStringList.Create;
+  for SlotN := 1 to 9 do
+    if FRollIds[SlotN] = nil then
+      FRollIds[SlotN] := TStringList.Create;
+end;
+
+function TfrmItemEdit.RollId(SlotN: Integer): string;
+var
+  Combo: TComboBox;
+begin
+  Combo := RollCombo(SlotN);
+  if (FRollIds[SlotN] <> nil) and (Combo.ItemIndex >= 0) and
+     (Combo.ItemIndex < FRollIds[SlotN].Count) then
+    Result := FRollIds[SlotN][Combo.ItemIndex]
+  else
+    Result := Combo.Text;
+end;
 
 function EditOwnedItem(ACat: TCatalog; var Item: TItem; const Creating: Boolean): Boolean;
 var
@@ -157,15 +195,15 @@ begin
     for I := 0 to High(FCat.Gear) do
     begin
       It := FCat.Gear[I];
-      if (Needle <> '') and (Pos(Needle, LowerCase(It.Name)) = 0) and
-         (Pos(Needle, LowerCase(It.BrandName)) = 0) and
-         (Pos(Needle, LowerCase(It.SetName)) = 0) then
+      if not NameMatches(Needle, It.Name, It.NameFr) and
+         not NameMatches(Needle, It.BrandName, It.BrandNameFr) and
+         not NameMatches(Needle, It.SetName, It.SetNameFr) then
         Continue;
       if N >= 100 then
         Break;
       SetLength(FCandidates, N + 1);
       FCandidates[N] := It;
-      lbItems.Items.Add(It.Name + ' — ' + FrSlot(It.Slot));
+      lbItems.Items.Add(FCat.Localized(It.Name, It.NameFr) + ' — ' + FrSlot(It.Slot));
       Inc(N);
     end;
     for I := 0 to High(FCat.Weapons) do
@@ -173,11 +211,11 @@ begin
       if N >= 160 then
         Break;
       It := FCat.Weapons[I];
-      if (Needle <> '') and (Pos(Needle, LowerCase(It.Name)) = 0) then
+      if not NameMatches(Needle, It.Name, It.NameFr) then
         Continue;
       SetLength(FCandidates, N + 1);
       FCandidates[N] := It;
-      lbItems.Items.Add(It.Name + ' — ' + FrClass(It.WeaponClass));
+      lbItems.Items.Add(FCat.Localized(It.Name, It.NameFr) + ' — ' + FrClass(It.WeaponClass));
       Inc(N);
     end;
   finally
@@ -195,6 +233,8 @@ var
   Combo: TComboBox;
   Edit: TEdit;
 begin
+  PrepareKeys;
+  FTalentEn.Clear;
   cbTalent.Items.Clear;
   cbTalent.Text := '';
   cbTalent.Enabled := True;
@@ -203,6 +243,7 @@ begin
     FRollUsed[SlotN] := False;
     FRollKind[SlotN] := '';
     FRollIndex[SlotN] := 0;
+    FRollIds[SlotN].Clear;
     RollLabel(SlotN).Visible := False;
     RollCombo(SlotN).Visible := False;
     RollEdit(SlotN).Visible := False;
@@ -218,14 +259,18 @@ begin
     begin
       if Mode = 'fixed' then
       begin
-        cbTalent.Items.Add(Ident);
+        FTalentEn.Add(Ident);
+        cbTalent.Items.Add(FCat.TalentCaption(Ident));
         cbTalent.ItemIndex := 0;
         cbTalent.Enabled := False;
       end
       else
         for I := 0 to High(FCat.Talents) do
           if HasToken(FCat.Talents[I].Compatibility, Ident) then
-            cbTalent.Items.Add(FCat.Talents[I].Name);
+          begin
+            FTalentEn.Add(FCat.Talents[I].Name);
+            cbTalent.Items.Add(FCat.Localized(FCat.Talents[I].Name, FCat.Talents[I].NameFr));
+          end;
     end
     else if ((Template.Specs[S].Kind = 'core') or (Template.Specs[S].Kind = 'minor') or
             (Template.Specs[S].Kind = 'mod')) and (SlotN < 9) then
@@ -243,7 +288,11 @@ begin
       Combo.Items.Clear;
       if Mode = 'fixed' then
       begin
-        Combo.Items.Add(Ident);
+        FRollIds[SlotN].Add(Ident);
+        if FCat.AttributeById(Ident).Id <> '' then
+          Combo.Items.Add(FCat.StatCaption(FCat.AttributeById(Ident).StatId))
+        else
+          Combo.Items.Add(Ident);
         Combo.ItemIndex := 0;
         Combo.Enabled := False;
         if HasValue then
@@ -256,7 +305,10 @@ begin
       else if (Mode = 'type') and (Template.Specs[S].Kind = 'mod') then
       begin
         for I := 0 to High(FCat.GearMods) do
-          Combo.Items.Add(FCat.GearMods[I].Id);
+        begin
+          FRollIds[SlotN].Add(FCat.GearMods[I].Id);
+          Combo.Items.Add(FCat.StatCaption(FCat.GearMods[I].StatId));
+        end;
         if Combo.Items.Count > 0 then
           Combo.ItemIndex := 0;
       end
@@ -264,18 +316,21 @@ begin
       begin
         Attrs := FCat.AttributesMatching(Ident, Excl);
         for I := 0 to High(Attrs) do
-          Combo.Items.Add(Attrs[I].Id);
+        begin
+          FRollIds[SlotN].Add(Attrs[I].Id);
+          Combo.Items.Add(FCat.StatCaption(Attrs[I].StatId));
+        end;
         if Combo.Items.Count > 0 then
         begin
           Combo.ItemIndex := 0;
-          Edit.Text := FloatToStr(FCat.AttributeById(Combo.Text).RangeMax);
+          Edit.Text := FloatToStr(FCat.AttributeById(FRollIds[SlotN][0]).RangeMax);
         end;
       end;
     end;
   end;
   if Template.Talent <> '' then
   begin
-    cbTalent.ItemIndex := cbTalent.Items.IndexOf(Template.Talent);
+    cbTalent.ItemIndex := FTalentEn.IndexOf(Template.Talent);
     if cbTalent.ItemIndex < 0 then
       cbTalent.Text := Template.Talent;
   end;
@@ -293,7 +348,7 @@ begin
            (FSource.Rolls[J].SlotIndex = FRollIndex[SlotN]) then
         begin
           Combo := RollCombo(SlotN);
-          Combo.ItemIndex := Combo.Items.IndexOf(FSource.Rolls[J].AttributeId);
+          Combo.ItemIndex := FRollIds[SlotN].IndexOf(FSource.Rolls[J].AttributeId);
           if Combo.ItemIndex < 0 then
             Combo.Text := FSource.Rolls[J].AttributeId;
           RollEdit(SlotN).Text := FloatToStr(FSource.Rolls[J].Value);
@@ -342,6 +397,7 @@ var
   SavedUid: Integer;
 begin
   Result := False;
+  PrepareKeys;
   FCat := ACat;
   FCreating := Creating;
   FSource := Item;
@@ -369,7 +425,10 @@ begin
     Item.Quantity := 1;
   Item.Favourite := cbFav.Checked;
   Item.Notes := edNotes.Text;
-  Item.Talent := cbTalent.Text;
+  if (cbTalent.ItemIndex >= 0) and (cbTalent.ItemIndex < FTalentEn.Count) then
+    Item.Talent := FTalentEn[cbTalent.ItemIndex]
+  else
+    Item.Talent := cbTalent.Text;
   SetLength(Item.Rolls, 0);
   for SlotN := 1 to 9 do
   begin
@@ -380,7 +439,7 @@ begin
     Roll := Default(TRoll);
     Roll.SlotKind := FRollKind[SlotN];
     Roll.SlotIndex := FRollIndex[SlotN];
-    Roll.AttributeId := RollCombo(SlotN).Text;
+    Roll.AttributeId := RollId(SlotN);
     Roll.Value := StrToFloatDef(StringReplace(RollEdit(SlotN).Text, ',', '.', [rfReplaceAll]), 0);
     Attr := FCat.AttributeById(Roll.AttributeId);
     if Attr.Id <> '' then

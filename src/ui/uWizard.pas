@@ -34,7 +34,7 @@ var
 implementation
 
 uses
-  uDatabase, uMigrate;
+  uDatabase, uMigrate, uTheme;
 
 {$R *.lfm}
 
@@ -68,12 +68,20 @@ begin
     Cfg.SaveToFile;
     Session := TDbSession.Create(Cfg);
     try
-      if Choice = mrYes then
-        Session.CreateDatabase;
-      Session.Connect;
-      ApplyMigrations(Session);
-      Session.Disconnect;
-      Result := True;
+      try
+        if Choice = mrYes then
+          Session.CreateDatabase;
+        Session.Connect;
+        ApplyMigrations(Session);
+        Session.Disconnect;
+        Result := True;
+      except
+        on E: Exception do
+        begin
+          ShowMessage(DbErrorText(E));
+          Result := False;
+        end;
+      end;
     finally
       Session.Free;
     end;

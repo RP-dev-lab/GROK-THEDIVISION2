@@ -8,13 +8,22 @@ uses
   SysUtils, Classes, sqldb, uDatabase;
 
 function ApplyMigrations(Session: TDbSession): Integer;
+procedure ApplyFrenchNames(Session: TDbSession);
 procedure ReloadReference(Session: TDbSession);
 function AppliedVersions(Session: TDbSession): string;
 
 implementation
 
 uses
-  uSqlScript;
+  db, uSqlScript
+  {$IFDEF WINDOWS}
+  , Windows
+  {$ENDIF}
+  ;
+
+const
+  { Keep in sync with the revision written by sql/seeds/french_names.sql. }
+  FrenchRevision = 'bddfr-dev-2';
 
 function ListScripts(const Dir: string): TStringList;
 var
@@ -46,6 +55,33 @@ begin
     Result := -1;
 end;
 
+{ Firebird on a French Windows install returns messages in CP_ACP (cp1252).
+  The LCL shows strings as UTF-8, which turns accents into the wrong glyphs.
+  Convert only database errors. Application messages are already UTF-8. }
+function DbMessage(E: Exception): string;
+{$IFDEF WINDOWS}
+var
+  Wide: UnicodeString;
+  Raw: AnsiString;
+  Len: Integer;
+{$ENDIF}
+begin
+  Result := E.Message;
+  {$IFDEF WINDOWS}
+  if not (E is EDatabaseError) then
+    Exit;
+  Raw := E.Message;
+  if Raw = '' then
+    Exit;
+  Len := MultiByteToWideChar(CP_ACP, 0, PAnsiChar(Raw), Length(Raw), nil, 0);
+  if Len <= 0 then
+    Exit;
+  SetLength(Wide, Len);
+  if MultiByteToWideChar(CP_ACP, 0, PAnsiChar(Raw), Length(Raw), PWideChar(Wide), Len) > 0 then
+    Result := UTF8Encode(Wide);
+  {$ENDIF}
+end;
+
 procedure ExecScript(Session: TDbSession; const FileName: string);
 var
   Text: TStringList;
@@ -69,7 +105,7 @@ begin
       except
         on E: Exception do
           raise Exception.CreateFmt('Erreur dans %s, instruction %d : %s%s---%s%s',
-            [ExtractFileName(FileName), I + 1, E.Message, LineEnding, LineEnding, Copy(Parts[I], 1, 400)]);
+            [ExtractFileName(FileName), I + 1, DbMessage(E), LineEnding, LineEnding, Copy(Parts[I], 1, 400)]);
       end;
     end;
   finally
@@ -142,9 +178,47 @@ begin
       Inc(Result);
     end;
     Session.Commit;
+    ApplyFrenchNames(Session);
   finally
     Q.Free;
     Names.Free;
+  end;
+end;
+
+procedure ApplyFrenchNames(Session: TDbSession);
+var
+  Path, Rev: string;
+  Q: TSQLQuery;
+begin
+  Path := Session.Config.FrenchScript;
+  if not FileExists(Path) then
+    raise Exception.Create('Script des noms français introuvable : ' + Path);
+  Session.Start;
+  Q := TSQLQuery.Create(nil);
+  try
+    try
+      Q.Database := Session.Conn;
+      Q.Transaction := Session.Tran;
+      Q.SQL.Text := 'SELECT meta_value FROM ref_meta WHERE meta_key = ''french_names_rev''';
+      Q.Open;
+      if not Q.Eof then
+        Rev := Q.Fields[0].AsString
+      else
+        Rev := '';
+      Q.Close;
+      if Rev = FrenchRevision then
+      begin
+        Session.Commit;
+        Exit;
+      end;
+      ExecScript(Session, Path);
+      Session.Commit;
+    except
+      Session.Rollback;
+      raise;
+    end;
+  finally
+    Q.Free;
   end;
 end;
 
@@ -160,6 +234,8 @@ begin
     Session.Rollback;
     raise;
   end;
+  { 002 efface ref_* (donc les noms français) puis réinsère l'anglais. }
+  ApplyFrenchNames(Session);
 end;
 
 function AppliedVersions(Session: TDbSession): string;

@@ -21,7 +21,7 @@ Le programme est découpé en trois couches. L'interface ne calcule pas les buil
 
 ## Interface (`src/ui`)
 
-Formulaires LCL créés dans le code (français) : accueil, inventaire, référence, générateur, builds, comparaison, assistant de première connexion, thème sombre.
+Formulaires LCL (fichiers `.lfm`, libellés français) : accueil, inventaire, référence, générateur, builds, comparaison, assistant. Le thème par défaut est le gris système ; le thème sombre est optionnel. La langue des noms de pièces (`en` / `fr`) est dans `division2.ini`.
 
 ## Programmes
 

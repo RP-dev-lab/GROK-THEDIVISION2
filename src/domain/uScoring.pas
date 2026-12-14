@@ -583,7 +583,8 @@ begin
               AddTalent(Active, B.TalentName);
             if (Brand.Name <> '') and (B.StatId <> '') then
               AddLine(Result, Format('%d pièces %s : +%s %s',
-                [B.Pieces, Brand.Name, FormatFloat('0.##', B.Amount), Cat.StatFr(B.StatId)]));
+                [B.Pieces, Cat.Localized(Brand.Name, Brand.NameFr),
+                 FormatFloat('0.##', B.Amount), Cat.StatCaption(B.StatId)]));
           end;
         end;
     end;
@@ -607,14 +608,16 @@ begin
                 AggAddFlat(A, B.StatId, B.Amount);
               if Info.Name <> '' then
                 AddLine(Result, Format('%d pièces %s : +%s %s',
-                  [B.Pieces, Info.Name, FormatFloat('0.##', B.Amount), Cat.StatFr(B.StatId)]));
+                  [B.Pieces, Cat.Localized(Info.Name, Info.NameFr),
+                   FormatFloat('0.##', B.Amount), Cat.StatCaption(B.StatId)]));
             end;
           end;
         end;
       if (Count >= 4) and (Info.Talent4 <> '') then
       begin
         AddTalent(Active, Info.Talent4);
-        AddLine(Result, Format('4 pièces %s : %s', [Info.Name, Info.Talent4]));
+        AddLine(Result, Format('4 pièces %s : %s',
+          [Cat.Localized(Info.Name, Info.NameFr), Cat.TalentCaption(Info.Talent4)]));
       end;
     end;
 
@@ -623,7 +626,8 @@ begin
 
     for I := 0 to 5 do
       if L.Filled[I] and (L.Slots[I].Talent <> '') then
-        AddLine(Result, FrSlot(GEAR_SLOT_IDS[I]) + ' : ' + L.Slots[I].Talent);
+        AddLine(Result, FrSlot(GEAR_SLOT_IDS[I]) + ' : ' +
+          Cat.TalentCaption(L.Slots[I].Talent));
 
     for I := 0 to Active.Count - 1 do
       ApplyTalent(A, Cat, Active[I], Active, Req.InGroup);
@@ -676,7 +680,7 @@ begin
             AggAddFlat(A, Cat.SpecPassives[P].StatId, Cat.SpecPassives[P].Amount);
           AddLine(Result, 'Spécialisation ' + Req.Specialization + ' : +' +
             FormatFloat('0.##', Cat.SpecPassives[P].Amount) + ' ' +
-            Cat.StatFr(Cat.SpecPassives[P].StatId));
+            Cat.StatCaption(Cat.SpecPassives[P].StatId));
         end;
 
     Tier := AggFlat(A, 'skill-tier');
@@ -733,9 +737,10 @@ begin
       Result.SustainDps := WeaponBurstAndSustain(Weapon, A, Cat, Req, Burst);
       Result.BurstDps := Burst;
       if Weapon.Talent <> '' then
-        AddLine(Result, 'Arme : ' + Weapon.Name + ' (' + Weapon.Talent + ')')
+        AddLine(Result, 'Arme : ' + Cat.Localized(Weapon.Name, Weapon.NameFr) +
+          ' (' + Cat.TalentCaption(Weapon.Talent) + ')')
       else
-        AddLine(Result, 'Arme : ' + Weapon.Name);
+        AddLine(Result, 'Arme : ' + Cat.Localized(Weapon.Name, Weapon.NameFr));
     end;
     Result.DpsPart := Result.SustainDps / 100000;
     Result.Total := Req.WDps * Result.DpsPart + Req.WTank * Result.TankPart +

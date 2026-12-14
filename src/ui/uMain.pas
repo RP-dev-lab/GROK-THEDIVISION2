@@ -65,6 +65,9 @@ type
     miBackup: TMenuItem;
     miReload: TMenuItem;
     miTheme: TMenuItem;
+    miLang: TMenuItem;
+    miLangFr: TMenuItem;
+    miLangEn: TMenuItem;
     miHelp: TMenuItem;
     miAbout: TMenuItem;
     procedure FormCreate(Sender: TObject);
@@ -89,6 +92,7 @@ type
     procedure ReloadRefClick(Sender: TObject);
     procedure WizardClick(Sender: TObject);
     procedure ToggleTheme(Sender: TObject);
+    procedure LangClick(Sender: TObject);
     procedure AboutClick(Sender: TObject);
   private
     Cfg: TAppConfig;
@@ -97,6 +101,7 @@ type
     Inventory: TItemArray;
     Dark: Boolean;
     LastResults: TOptResultArray;
+    FLastReq: TBuildRequest;
     procedure ConnectOrWizard;
     procedure ReloadAll;
     procedure SetStatus(const Msg: string);
@@ -106,6 +111,9 @@ type
     procedure RefreshReference;
     procedure RefreshSaved;
     procedure ApplyLook;
+    procedure ApplyLanguage(const Code: string);
+    procedure FillConstraints;
+    procedure RescoreOpen;
     function SelectedInventory: Integer;
   end;
 
@@ -116,20 +124,20 @@ implementation
 
 uses
   uTheme, uWizard, uItemEdit, uTextDlg, uMigrate, uRepo, uAnalysis,
-  uExchange, Process;
+  uExchange, uScoring, Process;
 
 {$R *.lfm}
 
 procedure TfrmMain.FormCreate(Sender: TObject);
 begin
-  Dark := True;
+  Dark := False;
   SetupGrids;
   Cfg := TAppConfig.Create;
   Cfg.LoadFromFile(DefaultConfigPath);
   if Cfg.DataRoot = '' then
     Cfg.DataRoot := DetectDataRoot(ExtractFilePath(ParamStr(0)));
-  if SameText(Cfg.Theme, 'light') then
-    Dark := False;
+  if SameText(Cfg.Theme, 'dark') then
+    Dark := True;
   ApplyLook;
   ConnectOrWizard;
 end;
@@ -164,6 +172,12 @@ end;
 procedure TfrmMain.ApplyLook;
 begin
   ApplyTheme(Self, Dark);
+  miTheme.Checked := Dark;
+  if Cfg <> nil then
+  begin
+    miLangEn.Checked := SameText(Cfg.Language, 'en');
+    miLangFr.Checked := not miLangEn.Checked;
+  end;
 end;
 
 procedure TfrmMain.FormDestroy(Sender: TObject);
@@ -190,52 +204,120 @@ begin
   except
     on E: Exception do
     begin
-      SetStatus(E.Message);
+      SetStatus(DbErrorText(E));
       if RunSetupWizard(Cfg) then
       begin
-        FreeAndNil(Session);
-        Session := TDbSession.Create(Cfg);
-        Session.Connect;
-        ReloadAll;
+        try
+          FreeAndNil(Session);
+          Session := TDbSession.Create(Cfg);
+          Session.Connect;
+          ReloadAll;
+        except
+          on E2: Exception do
+            SetStatus(DbErrorText(E2));
+        end;
       end;
     end;
   end;
 end;
 
 procedure TfrmMain.ReloadAll;
-var
-  I: Integer;
 begin
   FreeAndNil(Cat);
   Cat := LoadCatalog(Session);
-  Inventory := LoadInventory(Session, Cat);
-  GenSet.Items.Clear;
-  GenSet.Items.Add('');
-  GenBrand.Items.Clear;
-  GenBrand.Items.Add('');
   if Cat <> nil then
-  begin
-    { filled below after controls exist }
-  end;
+    Cat.Lang := Cfg.Language;
+  Inventory := LoadInventory(Session, Cat);
   RefreshHome;
   RefreshInventory;
   RefreshReference;
   RefreshSaved;
   SetStatus('Connecté — ' + IntToStr(Length(Cat.Gear)) + ' pièces de référence, ' +
     IntToStr(Length(Inventory)) + ' objets possédés.');
-  if Cat <> nil then
+  FillConstraints;
+  ApplyLook;
+end;
+
+procedure TfrmMain.FillConstraints;
+var
+  I, KeepSet, KeepBrand: Integer;
+  SetId, BrandId: string;
+begin
+  SetId := '';
+  BrandId := '';
+  KeepSet := 0;
+  KeepBrand := 0;
+  if (Cat <> nil) and (GenSet.ItemIndex > 0) then
+    SetId := Cat.Sets[PtrInt(GenSet.Items.Objects[GenSet.ItemIndex])].Id;
+  if (Cat <> nil) and (GenBrand.ItemIndex > 0) then
+    BrandId := Cat.Brands[PtrInt(GenBrand.Items.Objects[GenBrand.ItemIndex])].Id;
+  GenSet.Items.Clear;
+  GenBrand.Items.Clear;
+  GenSet.Items.Add('(aucun ensemble requis)');
+  GenBrand.Items.Add('(aucune marque requise)');
+  if Cat = nil then
   begin
-    GenSet.Items.Clear;
-    GenBrand.Items.Clear;
-    GenSet.Items.Add('(aucun ensemble requis)');
-    GenBrand.Items.Add('(aucune marque requise)');
-    for I := 0 to High(Cat.Sets) do
-      GenSet.Items.AddObject(Cat.Sets[I].Name, TObject(PtrInt(I)));
-    for I := 0 to High(Cat.Brands) do
-      GenBrand.Items.AddObject(Cat.Brands[I].Name, TObject(PtrInt(I)));
     GenSet.ItemIndex := 0;
     GenBrand.ItemIndex := 0;
+    Exit;
   end;
+  for I := 0 to High(Cat.Sets) do
+  begin
+    GenSet.Items.AddObject(Cat.Localized(Cat.Sets[I].Name, Cat.Sets[I].NameFr),
+      TObject(PtrInt(I)));
+    if (SetId <> '') and (Cat.Sets[I].Id = SetId) then
+      KeepSet := GenSet.Items.Count - 1;
+  end;
+  for I := 0 to High(Cat.Brands) do
+  begin
+    GenBrand.Items.AddObject(Cat.Localized(Cat.Brands[I].Name, Cat.Brands[I].NameFr),
+      TObject(PtrInt(I)));
+    if (BrandId <> '') and (Cat.Brands[I].Id = BrandId) then
+      KeepBrand := GenBrand.Items.Count - 1;
+  end;
+  GenSet.ItemIndex := KeepSet;
+  GenBrand.ItemIndex := KeepBrand;
+end;
+
+procedure TfrmMain.RescoreOpen;
+var
+  I, Idx: Integer;
+begin
+  if Cat = nil then
+    Exit;
+  Idx := GenList.ItemIndex;
+  for I := 0 to High(LastResults) do
+    LastResults[I].Score := ScoreLoadout(LastResults[I].Loadout, Cat, FLastReq);
+  GenList.Items.BeginUpdate;
+  try
+    GenList.Clear;
+    for I := 0 to High(LastResults) do
+      GenList.Items.Add(Format('%.1f  —  %s', [LastResults[I].Score.Total,
+        Cat.Localized(LastResults[I].Loadout.Slots[GS_CHEST].Name,
+          LastResults[I].Loadout.Slots[GS_CHEST].NameFr)]));
+  finally
+    GenList.Items.EndUpdate;
+  end;
+  if GenList.Count = 0 then
+    Exit;
+  if (Idx < 0) or (Idx >= GenList.Count) then
+    Idx := 0;
+  GenList.ItemIndex := Idx;
+  GenListClick(nil);
+end;
+
+procedure TfrmMain.ApplyLanguage(const Code: string);
+begin
+  if Cfg = nil then
+    Exit;
+  Cfg.Language := LowerCase(Code);
+  Cfg.SaveToFile;
+  if Cat <> nil then
+    Cat.Lang := Cfg.Language;
+  FillConstraints;
+  RefreshInventory;
+  RefreshReference;
+  RescoreOpen;
   ApplyLook;
 end;
 
@@ -268,6 +350,21 @@ begin
   end;
 end;
 
+function InventoryVisible(Cat: TCatalog; const It: TItem; const Needle: string): Boolean;
+var
+  TalentFr: string;
+begin
+  if Needle = '' then
+    Exit(True);
+  TalentFr := '';
+  if Cat <> nil then
+    TalentFr := Cat.TalentByName(It.Talent).NameFr;
+  Result := NameMatches(Needle, It.Name, It.NameFr) or
+    NameMatches(Needle, It.Talent, TalentFr) or
+    NameMatches(Needle, It.BrandName, It.BrandNameFr) or
+    NameMatches(Needle, It.SetName, It.SetNameFr);
+end;
+
 function TfrmMain.SelectedInventory: Integer;
 var
   Shown, I: Integer;
@@ -277,11 +374,10 @@ begin
   if (InvGrid = nil) or (InvGrid.Row < 1) then
     Exit;
   Shown := 0;
-  Needle := LowerCase(Trim(InvSearch.Text));
+  Needle := Trim(InvSearch.Text);
   for I := 0 to High(Inventory) do
   begin
-    if (Needle <> '') and (Pos(Needle, LowerCase(Inventory[I].Name)) = 0) and
-       (Pos(Needle, LowerCase(Inventory[I].Talent)) = 0) then
+    if not InventoryVisible(Cat, Inventory[I], Needle) then
       Continue;
     Inc(Shown);
     if Shown = InvGrid.Row then
@@ -294,27 +390,31 @@ var
   I, Row: Integer;
   Needle, Group: string;
 begin
-  Needle := LowerCase(Trim(InvSearch.Text));
+  if Cat = nil then
+  begin
+    InvGrid.RowCount := 2;
+    InvGrid.Cells[0, 1] := '';
+    Exit;
+  end;
+  Needle := Trim(InvSearch.Text);
   InvGrid.RowCount := 2;
   Row := 1;
   for I := 0 to High(Inventory) do
   begin
-    if (Needle <> '') and (Pos(Needle, LowerCase(Inventory[I].Name)) = 0) and
-       (Pos(Needle, LowerCase(Inventory[I].Talent)) = 0) and
-       (Pos(Needle, LowerCase(Inventory[I].BrandName)) = 0) then
+    if not InventoryVisible(Cat, Inventory[I], Needle) then
       Continue;
     if InvGrid.RowCount < Row + 1 then
       InvGrid.RowCount := Row + 1;
-    InvGrid.Cells[0, Row] := Inventory[I].Name;
+    InvGrid.Cells[0, Row] := Cat.Localized(Inventory[I].Name, Inventory[I].NameFr);
     if Inventory[I].Kind = 'weapon' then
       InvGrid.Cells[1, Row] := FrClass(Inventory[I].WeaponClass)
     else
       InvGrid.Cells[1, Row] := FrSlot(Inventory[I].Slot);
-    Group := Inventory[I].BrandName;
+    Group := Cat.Localized(Inventory[I].BrandName, Inventory[I].BrandNameFr);
     if Inventory[I].SetName <> '' then
-      Group := Inventory[I].SetName;
+      Group := Cat.Localized(Inventory[I].SetName, Inventory[I].SetNameFr);
     InvGrid.Cells[2, Row] := Group;
-    InvGrid.Cells[3, Row] := Inventory[I].Talent;
+    InvGrid.Cells[3, Row] := Cat.TalentCaption(Inventory[I].Talent);
     InvGrid.Cells[4, Row] := IntToStr(Inventory[I].Quantity);
     if Inventory[I].Favourite then
       InvGrid.Cells[5, Row] := 'oui'
@@ -338,7 +438,7 @@ var
 begin
   if (Cat = nil) or (RefGrid = nil) then
     Exit;
-  Needle := LowerCase(Trim(RefSearch.Text));
+  Needle := Trim(RefSearch.Text);
   RefGrid.RowCount := 2;
   RefGrid.Cells[0, 0] := 'Nom';
   RefGrid.Cells[1, 0] := 'Détail';
@@ -348,11 +448,11 @@ begin
     0:
       for I := 0 to High(Cat.Weapons) do
       begin
-        if (Needle <> '') and (Pos(Needle, LowerCase(Cat.Weapons[I].Name)) = 0) then
+        if not NameMatches(Needle, Cat.Weapons[I].Name, Cat.Weapons[I].NameFr) then
           Continue;
         if RefGrid.RowCount <= Row then
           RefGrid.RowCount := Row + 1;
-        RefGrid.Cells[0, Row] := Cat.Weapons[I].Name;
+        RefGrid.Cells[0, Row] := Cat.Localized(Cat.Weapons[I].Name, Cat.Weapons[I].NameFr);
         RefGrid.Cells[1, Row] := FrClass(Cat.Weapons[I].WeaponClass);
         RefGrid.Cells[2, Row] := Cat.Weapons[I].RefId;
         Inc(Row);
@@ -360,11 +460,13 @@ begin
     1:
       for I := 0 to High(Cat.Gear) do
       begin
-        if (Needle <> '') and (Pos(Needle, LowerCase(Cat.Gear[I].Name)) = 0) then
+        if not NameMatches(Needle, Cat.Gear[I].Name, Cat.Gear[I].NameFr) and
+           not NameMatches(Needle, Cat.Gear[I].BrandName, Cat.Gear[I].BrandNameFr) and
+           not NameMatches(Needle, Cat.Gear[I].SetName, Cat.Gear[I].SetNameFr) then
           Continue;
         if RefGrid.RowCount <= Row then
           RefGrid.RowCount := Row + 1;
-        RefGrid.Cells[0, Row] := Cat.Gear[I].Name;
+        RefGrid.Cells[0, Row] := Cat.Localized(Cat.Gear[I].Name, Cat.Gear[I].NameFr);
         RefGrid.Cells[1, Row] := FrSlot(Cat.Gear[I].Slot);
         RefGrid.Cells[2, Row] := Cat.Gear[I].RefId;
         Inc(Row);
@@ -372,11 +474,11 @@ begin
     2:
       for I := 0 to High(Cat.Talents) do
       begin
-        if (Needle <> '') and (Pos(Needle, LowerCase(Cat.Talents[I].Name)) = 0) then
+        if not NameMatches(Needle, Cat.Talents[I].Name, Cat.Talents[I].NameFr) then
           Continue;
         if RefGrid.RowCount <= Row then
           RefGrid.RowCount := Row + 1;
-        RefGrid.Cells[0, Row] := Cat.Talents[I].Name;
+        RefGrid.Cells[0, Row] := Cat.Localized(Cat.Talents[I].Name, Cat.Talents[I].NameFr);
         RefGrid.Cells[1, Row] := Cat.Talents[I].Kind;
         RefGrid.Cells[2, Row] := Cat.Talents[I].Id;
         Inc(Row);
@@ -384,11 +486,11 @@ begin
     3:
       for I := 0 to High(Cat.Brands) do
       begin
-        if (Needle <> '') and (Pos(Needle, LowerCase(Cat.Brands[I].Name)) = 0) then
+        if not NameMatches(Needle, Cat.Brands[I].Name, Cat.Brands[I].NameFr) then
           Continue;
         if RefGrid.RowCount <= Row then
           RefGrid.RowCount := Row + 1;
-        RefGrid.Cells[0, Row] := Cat.Brands[I].Name;
+        RefGrid.Cells[0, Row] := Cat.Localized(Cat.Brands[I].Name, Cat.Brands[I].NameFr);
         RefGrid.Cells[1, Row] := Cat.Brands[I].DefaultCore;
         RefGrid.Cells[2, Row] := Cat.Brands[I].Id;
         Inc(Row);
@@ -396,23 +498,23 @@ begin
     4:
       for I := 0 to High(Cat.Sets) do
       begin
-        if (Needle <> '') and (Pos(Needle, LowerCase(Cat.Sets[I].Name)) = 0) then
+        if not NameMatches(Needle, Cat.Sets[I].Name, Cat.Sets[I].NameFr) then
           Continue;
         if RefGrid.RowCount <= Row then
           RefGrid.RowCount := Row + 1;
-        RefGrid.Cells[0, Row] := Cat.Sets[I].Name;
-        RefGrid.Cells[1, Row] := Cat.Sets[I].Talent4;
+        RefGrid.Cells[0, Row] := Cat.Localized(Cat.Sets[I].Name, Cat.Sets[I].NameFr);
+        RefGrid.Cells[1, Row] := Cat.TalentCaption(Cat.Sets[I].Talent4);
         RefGrid.Cells[2, Row] := Cat.Sets[I].Id;
         Inc(Row);
       end;
     5:
       for I := 0 to High(Cat.Skills) do
       begin
-        if (Needle <> '') and (Pos(Needle, LowerCase(Cat.Skills[I].Name)) = 0) then
+        if not NameMatches(Needle, Cat.Skills[I].Name, Cat.Skills[I].NameFr) then
           Continue;
         if RefGrid.RowCount <= Row then
           RefGrid.RowCount := Row + 1;
-        RefGrid.Cells[0, Row] := Cat.Skills[I].Name;
+        RefGrid.Cells[0, Row] := Cat.Localized(Cat.Skills[I].Name, Cat.Skills[I].NameFr);
         RefGrid.Cells[1, Row] := Cat.Skills[I].Family;
         RefGrid.Cells[2, Row] := Cat.Skills[I].Id;
         Inc(Row);
@@ -471,11 +573,20 @@ begin
   RefMemo.Lines.Add(RefGrid.Cells[0, RefGrid.Row]);
   if RefKind.ItemIndex = 2 then
   begin
-    Info := Cat.TalentByName(RefGrid.Cells[0, RefGrid.Row]);
+    Info := Default(TTalentInfo);
+    for I := 0 to High(Cat.Talents) do
+      if Cat.Talents[I].Id = Id then
+        Info := Cat.Talents[I];
     RefMemo.Lines.Add('');
-    RefMemo.Lines.Add(Info.DescriptionFr);
-    RefMemo.Lines.Add('');
-    RefMemo.Lines.Add(Info.DescriptionEn);
+    if SameText(Cat.Lang, 'fr') and (Info.DescriptionLocFr <> '') then
+      RefMemo.Lines.Add(Info.DescriptionLocFr)
+    else
+      RefMemo.Lines.Add(Info.DescriptionEn);
+    if Info.DescriptionFr <> '' then
+    begin
+      RefMemo.Lines.Add('');
+      RefMemo.Lines.Add(Info.DescriptionFr);
+    end;
   end
   else if RefKind.ItemIndex = 0 then
   begin
@@ -583,12 +694,14 @@ begin
       Pool := BuildTargetPool(Cat, Req)
     else
       Pool := Inventory;
+    FLastReq := Req;
     LastResults := Optimize(Cat, Pool, Req, 5, nil);
     GenList.Clear;
     GenMemo.Clear;
     for I := 0 to High(LastResults) do
       GenList.Items.Add(Format('%.1f  —  %s', [LastResults[I].Score.Total,
-        LastResults[I].Loadout.Slots[GS_CHEST].Name]));
+        Cat.Localized(LastResults[I].Loadout.Slots[GS_CHEST].Name,
+          LastResults[I].Loadout.Slots[GS_CHEST].NameFr)]));
     if Length(LastResults) > 0 then
     begin
       GenList.ItemIndex := 0;
@@ -804,20 +917,35 @@ begin
   IdB := PtrInt(CmpB.Items.Objects[CmpB.ItemIndex]);
   LoadBuild(Session, Cat, IdA, LA, SA, RA, NA, SumA);
   LoadBuild(Session, Cat, IdB, LB, SB, RB, NB, SumB);
+  SA := ScoreLoadout(LA, Cat, RA);
+  SB := ScoreLoadout(LB, Cat, RB);
   CmpMemo.Lines.Clear;
   CmpMemo.Lines.Add(NA + '  —  score ' + FormatFloat('0.00', SA.Total));
-  CmpMemo.Lines.Add(SumA);
+  for IdA := 0 to High(SA.Lines) do
+    CmpMemo.Lines.Add(SA.Lines[IdA]);
   CmpMemo.Lines.Add('');
   CmpMemo.Lines.Add(NB + '  —  score ' + FormatFloat('0.00', SB.Total));
-  CmpMemo.Lines.Add(SumB);
+  for IdB := 0 to High(SB.Lines) do
+    CmpMemo.Lines.Add(SB.Lines[IdB]);
 end;
 
 procedure TfrmMain.ToggleTheme(Sender: TObject);
 begin
   Dark := not Dark;
-  Cfg.Theme := BoolToStr(Dark, 'dark', 'light');
+  if Dark then
+    Cfg.Theme := 'dark'
+  else
+    Cfg.Theme := 'standard';
   Cfg.SaveToFile;
   ApplyLook;
+end;
+
+procedure TfrmMain.LangClick(Sender: TObject);
+begin
+  if Sender = miLangEn then
+    ApplyLanguage('en')
+  else
+    ApplyLanguage('fr');
 end;
 
 procedure TfrmMain.AboutClick(Sender: TObject);

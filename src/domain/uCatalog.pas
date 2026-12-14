@@ -42,6 +42,8 @@ type
     SpecNodes: array of TSpecNode;
     SpecPassives: array of TSpecPassive;
     Augments: array of TAugmentInfo;
+    { '' or 'en' shows English names. 'fr' shows name_fr when it is not empty. }
+    Lang: string;
     constructor Create;
     destructor Destroy; override;
     procedure AddStat(const S: TStatInfo);
@@ -63,6 +65,9 @@ type
     procedure AddAugment(const A: TAugmentInfo);
     procedure Seal;
     function StatFr(const StatId: string): string;
+    function Localized(const En, Fr: string): string;
+    function StatCaption(const StatId: string): string;
+    function TalentCaption(const EnglishName: string): string;
     function BrandById(const Id: string): TBrand;
     function SetById(const Id: string): TGearSetInfo;
     function AttributeById(const Id: string): TAttributeInfo;
@@ -369,6 +374,43 @@ begin
   if I >= 0 then
     Exit(Stats[PtrInt(FStatIndex.Objects[I])].NameFr);
   Result := StatId;
+end;
+
+function TCatalog.Localized(const En, Fr: string): string;
+begin
+  if SameText(Lang, 'fr') and (Trim(Fr) <> '') then
+    Result := Fr
+  else if Trim(En) <> '' then
+    Result := En
+  else
+    Result := Fr;
+end;
+
+function TCatalog.StatCaption(const StatId: string): string;
+var
+  I: Integer;
+  S: TStatInfo;
+begin
+  Ensure;
+  I := FStatIndex.IndexOf(StatId);
+  if I < 0 then
+    Exit(StatId);
+  S := Stats[PtrInt(FStatIndex.Objects[I])];
+  Result := Localized(S.NameEn, S.NameFr);
+  if Result = '' then
+    Result := StatId;
+end;
+
+function TCatalog.TalentCaption(const EnglishName: string): string;
+var
+  Info: TTalentInfo;
+begin
+  if EnglishName = '' then
+    Exit('');
+  Info := TalentByName(EnglishName);
+  if Info.Name = '' then
+    Exit(EnglishName);
+  Result := Localized(Info.Name, Info.NameFr);
 end;
 
 function TCatalog.BrandById(const Id: string): TBrand;

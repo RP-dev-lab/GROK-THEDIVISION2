@@ -123,11 +123,12 @@ begin
     Q.Free;
     Q := nil;
 
-    Q := OpenQuery(Session, 'SELECT id, name, default_core FROM ref_brands ORDER BY name');
+    Q := OpenQuery(Session, 'SELECT id, name, name_fr, default_core FROM ref_brands ORDER BY name');
     while not Q.Eof do
     begin
       B.Id := Q.FieldByName('id').AsString;
       B.Name := Q.FieldByName('name').AsString;
+      B.NameFr := FieldStr(Q, 'name_fr');
       B.DefaultCore := Q.FieldByName('default_core').AsString;
       Result.AddBrand(B);
       Q.Next;
@@ -135,11 +136,13 @@ begin
     Q.Free;
     Q := nil;
 
-    Q := OpenQuery(Session, 'SELECT id, name, default_core, talent_4pc FROM ref_gear_sets ORDER BY name');
+    Q := OpenQuery(Session,
+      'SELECT id, name, name_fr, default_core, talent_4pc FROM ref_gear_sets ORDER BY name');
     while not Q.Eof do
     begin
       G.Id := Q.FieldByName('id').AsString;
       G.Name := Q.FieldByName('name').AsString;
+      G.NameFr := FieldStr(Q, 'name_fr');
       G.DefaultCore := Q.FieldByName('default_core').AsString;
       G.Talent4 := FieldStr(Q, 'talent_4pc');
       Result.AddSet(G);
@@ -173,15 +176,17 @@ begin
     Q := nil;
 
     Q := OpenQuery(Session,
-      'SELECT id, name, kind, compatibility, description_en, description_fr FROM ref_talents');
+      'SELECT id, name, name_fr, kind, compatibility, description_en, description_fr, description_loc_fr FROM ref_talents');
     while not Q.Eof do
     begin
       T.Id := Q.FieldByName('id').AsString;
       T.Name := Q.FieldByName('name').AsString;
+      T.NameFr := FieldStr(Q, 'name_fr');
       T.Kind := Q.FieldByName('kind').AsString;
       T.Compatibility := FieldStr(Q, 'compatibility');
       T.DescriptionEn := FieldStr(Q, 'description_en');
       T.DescriptionFr := FieldStr(Q, 'description_fr');
+      T.DescriptionLocFr := FieldStr(Q, 'description_loc_fr');
       Result.AddTalent(T);
       Q.Next;
     end;
@@ -220,22 +225,29 @@ begin
     Q := nil;
 
     Q := OpenQuery(Session,
-      'SELECT id, name, slot, brand_id, gear_set_id, is_named, is_exotic FROM ref_gear ORDER BY name');
+      'SELECT id, name, name_fr, slot, brand_id, gear_set_id, is_named, is_exotic FROM ref_gear ORDER BY name');
     while not Q.Eof do
     begin
       It := EmptyItem;
       It.Kind := 'gear';
       It.RefId := Q.FieldByName('id').AsString;
       It.Name := Q.FieldByName('name').AsString;
+      It.NameFr := FieldStr(Q, 'name_fr');
       It.Slot := Q.FieldByName('slot').AsString;
       It.BrandId := FieldStr(Q, 'brand_id');
       It.SetId := FieldStr(Q, 'gear_set_id');
       It.IsNamed := FieldBool(Q, 'is_named');
       It.IsExotic := FieldBool(Q, 'is_exotic');
       if It.BrandId <> '' then
+      begin
         It.BrandName := Result.BrandById(It.BrandId).Name;
+        It.BrandNameFr := Result.BrandById(It.BrandId).NameFr;
+      end;
       if It.SetId <> '' then
+      begin
         It.SetName := Result.SetById(It.SetId).Name;
+        It.SetNameFr := Result.SetById(It.SetId).NameFr;
+      end;
       Result.AddGear(It);
       Idx.AddObject(It.RefId, TObject(PtrInt(High(Result.Gear))));
       Q.Next;
@@ -244,7 +256,7 @@ begin
     Q := nil;
 
     Q := OpenQuery(Session,
-      'SELECT id, name, weapon_class, family, slot_type, is_named, is_exotic, base_damage, base_rpm, ' +
+      'SELECT id, name, name_fr, weapon_class, family, slot_type, is_named, is_exotic, base_damage, base_rpm, ' +
       'base_mag, base_reload, optimal_range, base_hsd FROM ref_weapons ORDER BY name');
     while not Q.Eof do
     begin
@@ -252,6 +264,7 @@ begin
       It.Kind := 'weapon';
       It.RefId := Q.FieldByName('id').AsString;
       It.Name := Q.FieldByName('name').AsString;
+      It.NameFr := FieldStr(Q, 'name_fr');
       It.WeaponClass := Q.FieldByName('weapon_class').AsString;
       It.SlotType := Q.FieldByName('slot_type').AsString;
       It.IsNamed := FieldBool(Q, 'is_named');
@@ -317,11 +330,12 @@ begin
     Q := nil;
 
     Q := OpenQuery(Session,
-      'SELECT id, name, category, compatibility, stat_id, amount, is_percent FROM ref_weapon_mods');
+      'SELECT id, name, name_fr, category, compatibility, stat_id, amount, is_percent FROM ref_weapon_mods');
     while not Q.Eof do
     begin
       WM.Id := Q.FieldByName('id').AsString;
       WM.Name := Q.FieldByName('name').AsString;
+      WM.NameFr := FieldStr(Q, 'name_fr');
       WM.Category := FieldStr(Q, 'category');
       WM.Compatibility := FieldStr(Q, 'compatibility');
       WM.StatId := FieldStr(Q, 'stat_id');
@@ -333,11 +347,12 @@ begin
     Q.Free;
     Q := nil;
 
-    Q := OpenQuery(Session, 'SELECT id, name, family FROM ref_skills ORDER BY family, name');
+    Q := OpenQuery(Session, 'SELECT id, name, name_fr, family FROM ref_skills ORDER BY family, name');
     while not Q.Eof do
     begin
       Sk.Id := Q.FieldByName('id').AsString;
       Sk.Name := Q.FieldByName('name').AsString;
+      Sk.NameFr := FieldStr(Q, 'name_fr');
       Sk.Family := FieldStr(Q, 'family');
       Result.AddSkill(Sk);
       Q.Next;
@@ -423,12 +438,15 @@ procedure CopyTemplate(const Src: TItem; var Dst: TItem);
 begin
   Dst.RefId := Src.RefId;
   Dst.Name := Src.Name;
+  Dst.NameFr := Src.NameFr;
   Dst.Kind := Src.Kind;
   Dst.Slot := Src.Slot;
   Dst.BrandId := Src.BrandId;
   Dst.BrandName := Src.BrandName;
+  Dst.BrandNameFr := Src.BrandNameFr;
   Dst.SetId := Src.SetId;
   Dst.SetName := Src.SetName;
+  Dst.SetNameFr := Src.SetNameFr;
   Dst.IsNamed := Src.IsNamed;
   Dst.IsExotic := Src.IsExotic;
   Dst.WeaponClass := Src.WeaponClass;

@@ -48,7 +48,7 @@ Aucun paquet OPM n'est requis.
 - **Référence** : armes, pièces, talents, marques, ensembles, compétences.
 - **Générateur** : objectif DPS, tank, skill ou hybride ; source inventaire ou base complète (builds cibles au roll maximum) ; contraintes d'ensemble, de marque, d'exotique ; montre SHD ; groupe. Le détail affiche les bonus actifs et le DPS soutenu estimé.
 - **Builds** et **Comparaison** : les builds enregistrés gardent une copie des pièces.
-- **Outils** : sauvegarde `gbak`, rechargement de la référence, thème sombre.
+- **Outils** : sauvegarde `gbak`, rechargement de la référence, thème sombre (optionnel), langue des noms (français ou anglais).
 
 Les doublons signalent un exemplaire de la même pièce dont chaque roll est inférieur ou égal à un autre. Le recalibrage propose de remplacer l'attribut le moins utile pour l'objectif DPS par un meilleur roll maximum. Les exotiques ne sont pas recalibrés.
 
@@ -60,7 +60,7 @@ Les CSV sont dans `data/reference/` (copie du dépôt [div2hub/game-data](https:
 python3 tools/build_seed.py
 ```
 
-Cela régénère `sql/migrations/002_reference.sql`. Dans l'application : Outils → Recharger la référence. L'inventaire et les builds enregistrés ne sont pas effacés. Un nouveau script numéroté `003_....sql` sera appliqué tout seul au démarrage s'il est ajouté dans `sql/migrations/`.
+Cela régénère `sql/migrations/002_reference.sql`. Dans l'application : Outils → Recharger la référence. L'inventaire et les builds enregistrés ne sont pas effacés. Les scripts numérotés dans `sql/migrations/` (dont `003_french_names.sql`) sont appliqués tout seuls au démarrage. Le rechargement de la référence réapplique ensuite `sql/seeds/french_names.sql`.
 
 ## Sources et couverture
 
@@ -70,7 +70,7 @@ Cela régénère `sql/migrations/002_reference.sql`. Dans l'application : Outils
 | Équipement | 519 pièces, six emplacements |
 | Marques | 38, bonus 1/2/3 pièces chiffrés |
 | Ensembles | 30, bonus 2/3 pièces et talent à 4 pièces, talents de gilet et de sac |
-| Talents | 386 (arme et armure), texte anglais du jeu et résumé français du profil de calcul |
+| Talents | 386 (arme et armure), texte anglais du jeu, résumé français du profil de calcul, et un nom français quand la source le permet |
 | Attributs | plages niveau 40, y compris les valeurs fixes des nommés |
 | Mods | mods d'équipement et mods d'arme |
 | Compétences et spécialisations | liste et arbres (consultatifs) |
@@ -86,8 +86,10 @@ La compilation des CSV est sous [CC BY 4.0](data/reference/LICENSE). Voir `data/
 - Les arbres de spécialisation sont consultables. Seul le +1 palier du Technicien entre dans le calcul.
 - Les augmentations saisonnières sont en base, pas dans le score.
 - Les profils de talents sont des moyennes (temps d'activation supposé). Ils sont dans `tools/build_seed.py` et expliqués dans `docs/MOTEUR.md`.
-- Les descriptions longues des talents restent en anglais (texte du jeu). L'interface, les stats et les bonus structurés sont en français.
-- Le thème sombre est appliqué par couleurs LCL. Sous GTK il peut être partiel ; sous Windows il est plus complet.
+- L'interface reste en français. Outils → Langue des pièces choisit l'anglais ou le français pour les noms (armes, pièces, marques, ensembles, talents, attributs, mods, compétences). Le choix est enregistré dans `division2.ini` (`ui/language`, défaut `fr`) et la recherche accepte les deux langues. Si le nom français manque, le nom anglais est affiché. Les talents enregistrés et le calcul restent sur le nom anglais.
+- Les noms français viennent de [BDDFr](https://github.com/joint-task-french/BDDFr) (branche `dev`), une compilation communautaire du client français, pas des fichiers officiels d'Ubisoft. Beaucoup d'armes et d'ensembles gardent leur nom anglais dans le client français. Les mods d'arme ne sont presque pas appariés. `tools/build_french.py` écrit `sql/seeds/french_names.sql` et affiche le taux de correspondance.
+- Le thème par défaut est le gris système (`clBtnFace`, `ui/theme=standard`). Le thème sombre reste dans Outils et n'est appliqué que si `theme=dark`.
+- Les messages Firebird affichés par l'assistant sont convertis depuis l'encodage Windows (cp1252) vers UTF-8. L'assistant crée le dossier du fichier `.fdb` quand le serveur est local.
 - La sauvegarde `gbak` demande que `gbak` soit dans le PATH ou renseigné dans `paths/gbak`.
 
 ## Vérification
@@ -95,7 +97,7 @@ La compilation des CSV est sous [CC BY 4.0](data/reference/LICENSE). Voir `data/
 Sur une machine Linux (Ubuntu 24.04) avec FPC 3.2.2, Lazarus 3.0 et Firebird 5.0.4 :
 
 - `lazbuild` compile `src/division2.lpi` (widgetset GTK2).
-- `dbtool` crée une base Firebird 5, applique les deux scripts et charge 519 pièces, 292 armes, 38 marques, 30 ensembles, 386 talents.
+- `dbtool` crée une base Firebird 5, applique les scripts `001`, `002` et `003`, puis les noms français. Une base qui avait déjà `001` et `002` reçoit `003` au démarrage, sans effacer l'inventaire.
 - L'auto-contrôle du générateur sur la base complète renvoie un build (gilet Striker, sac NinjaBike, arme Fafnir dans l'essai DPS).
 - Les 15 tests FPCUnit du moteur passent (plafond de critique, bonus de marque, 4 pièces, NinjaBike, Core Exercise, plafond de palier, Glass Cannon, verrouillage, ensemble requis, un seul exotique, doublon, recalibrage, découpage SQL).
 

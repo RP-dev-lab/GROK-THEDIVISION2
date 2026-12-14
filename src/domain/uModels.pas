@@ -39,12 +39,15 @@ type
     Uid: Integer;
     RefId: string;
     Name: string;
+    NameFr: string;
     Kind: string;
     Slot: string;
     BrandId: string;
     BrandName: string;
+    BrandNameFr: string;
     SetId: string;
     SetName: string;
+    SetNameFr: string;
     IsNamed: Boolean;
     IsExotic: Boolean;
     Talent: string;
@@ -80,12 +83,14 @@ type
   TBrand = record
     Id: string;
     Name: string;
+    NameFr: string;
     DefaultCore: string;
   end;
 
   TGearSetInfo = record
     Id: string;
     Name: string;
+    NameFr: string;
     DefaultCore: string;
     Talent4: string;
   end;
@@ -107,6 +112,8 @@ type
     Compatibility: string;
     DescriptionEn: string;
     DescriptionFr: string;
+    NameFr: string;
+    DescriptionLocFr: string;
   end;
 
   TTalentEffect = record
@@ -154,6 +161,7 @@ type
   TWeaponModInfo = record
     Id: string;
     Name: string;
+    NameFr: string;
     Category: string;
     Compatibility: string;
     StatId: string;
@@ -164,6 +172,7 @@ type
   TSkillInfo = record
     Id: string;
     Name: string;
+    NameFr: string;
     Family: string;
   end;
 
@@ -278,6 +287,8 @@ procedure ParseSlotSpec(const Spec: string; out Mode, Ident: string;
   out Exclusions: string);
 function ExclusionListed(const Exclusions, AttributeId: string): Boolean;
 function ItemSignature(const It: TItem): string;
+{ True when Needle is empty or found in the English name or the French name. }
+function NameMatches(const Needle, En, Fr: string): Boolean;
 
 implementation
 
@@ -285,6 +296,17 @@ function EmptyItem: TItem;
 begin
   Result := Default(TItem);
   Result.Quantity := 1;
+end;
+
+function NameMatches(const Needle, En, Fr: string): Boolean;
+var
+  N: string;
+begin
+  N := LowerCase(Trim(Needle));
+  if N = '' then
+    Exit(True);
+  Result := (Pos(N, LowerCase(En)) > 0) or
+    ((Fr <> '') and (Pos(N, LowerCase(Fr)) > 0));
 end;
 
 function EmptyLoadout: TLoadout;

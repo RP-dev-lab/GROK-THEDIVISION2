@@ -11,7 +11,8 @@ charset=UTF8
 page_size=16384
 
 [ui]
-theme=dark
+theme=standard
+language=fr
 
 [paths]
 ; Laisser vide pour détecter le dossier qui contient sql/migrations

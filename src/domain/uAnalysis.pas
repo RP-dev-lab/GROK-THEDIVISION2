@@ -200,8 +200,8 @@ begin
   Result.ToStat := Attr.StatId;
   Result.ToValue := Attr.RangeMax;
   Result.ToIsPercent := Attr.IsPercent;
-  Result.Note := 'Recalibrer ' + Cat.StatFr(Result.FromStat) + ' vers ' +
-    Cat.StatFr(Result.ToStat) + ' au maximum (' + FormatFloat('0.##', Result.ToValue) + ').';
+  Result.Note := 'Recalibrer ' + Cat.StatCaption(Result.FromStat) + ' vers ' +
+    Cat.StatCaption(Result.ToStat) + ' au maximum (' + FormatFloat('0.##', Result.ToValue) + ').';
 end;
 
 end.

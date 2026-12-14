@@ -61,10 +61,29 @@ begin
   Conn.Params.Values['PAGE_SIZE'] := IntToStr(Config.PageSize);
 end;
 
+function IsLocalServer(const Host: string): Boolean;
+var
+  H: string;
+begin
+  H := LowerCase(Trim(Host));
+  Result := (H = '') or (H = 'localhost') or (H = '127.0.0.1') or (H = '::1');
+end;
+
 procedure TDbSession.CreateDatabase;
+var
+  Dir: string;
 begin
   if Trim(Config.DatabasePath) = '' then
     raise Exception.Create('Le chemin du fichier de base est vide.');
+  { The Firebird server creates the file, but the folder must already exist.
+    Only a local server uses a path on this machine. }
+  if IsLocalServer(Config.Host) then
+  begin
+    Dir := ExtractFilePath(Config.DatabasePath);
+    if (Dir <> '') and not DirectoryExists(Dir) then
+      if not ForceDirectories(Dir) then
+        raise Exception.Create('Impossible de créer le dossier de la base : ' + Dir);
+  end;
   ApplyConnectionParams;
   if Conn.Connected then
     Conn.Connected := False;

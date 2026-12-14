@@ -474,6 +474,21 @@ object frmMain: TfrmMain
         Caption = 'Thème sombre'
         OnClick = ToggleTheme
       end
+      object miLang: TMenuItem
+        Caption = 'Langue des pièces'
+        object miLangFr: TMenuItem
+          Caption = 'Français'
+          RadioItem = True
+          GroupIndex = 1
+          OnClick = LangClick
+        end
+        object miLangEn: TMenuItem
+          Caption = 'English'
+          RadioItem = True
+          GroupIndex = 1
+          OnClick = LangClick
+        end
+      end
     end
     object miHelp: TMenuItem
       Caption = 'Aide'

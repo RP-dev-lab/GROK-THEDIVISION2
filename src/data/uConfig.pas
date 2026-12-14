@@ -19,6 +19,7 @@ type
     Charset: string;
     PageSize: Integer;
     Theme: string;
+    Language: string;
     DataRoot: string;
     GbakPath: string;
     constructor Create;
@@ -26,6 +27,7 @@ type
     procedure SaveToFile;
     function MigrationsDir: string;
     function ReferenceScript: string;
+    function FrenchScript: string;
   end;
 
 function DetectDataRoot(const StartDir: string): string;
@@ -42,7 +44,8 @@ begin
   Password := 'masterkey';
   Charset := 'UTF8';
   PageSize := 16384;
-  Theme := 'dark';
+  Theme := 'standard';
+  Language := 'fr';
   DatabasePath := '';
   GbakPath := '';
 end;
@@ -96,6 +99,7 @@ begin
     Charset := Ini.ReadString('database', 'charset', Charset);
     PageSize := Ini.ReadInteger('database', 'page_size', PageSize);
     Theme := Ini.ReadString('ui', 'theme', Theme);
+    Language := Ini.ReadString('ui', 'language', Language);
     DataRoot := Ini.ReadString('paths', 'root', '');
     GbakPath := Ini.ReadString('paths', 'gbak', '');
     if DataRoot = '' then
@@ -124,6 +128,7 @@ begin
     Ini.WriteString('database', 'charset', Charset);
     Ini.WriteInteger('database', 'page_size', PageSize);
     Ini.WriteString('ui', 'theme', Theme);
+    Ini.WriteString('ui', 'language', Language);
     Ini.WriteString('paths', 'root', DataRoot);
     Ini.WriteString('paths', 'gbak', GbakPath);
   finally
@@ -139,6 +144,12 @@ end;
 function TAppConfig.ReferenceScript: string;
 begin
   Result := MigrationsDir + '002_reference.sql';
+end;
+
+function TAppConfig.FrenchScript: string;
+begin
+  Result := IncludeTrailingPathDelimiter(DataRoot) + 'sql' + PathDelim + 'seeds' +
+    PathDelim + 'french_names.sql';
 end;
 
 end.
