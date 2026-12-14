@@ -6,11 +6,15 @@ uses
   {$IFDEF UNIX}
   cthreads,
   {$ENDIF}
-  Interfaces, Forms, uMain;
+  Interfaces, // this includes the LCL widgetset
+  Forms, uMain;
+
+{$R *.res}
 
 begin
-  RequireDerivedFormResource := False;
+  RequireDerivedFormResource := True;
   Application.Scaled := True;
+  Application.Title := 'Division 2';
   Application.Initialize;
   Application.CreateForm(TfrmMain, frmMain);
   Application.Run;

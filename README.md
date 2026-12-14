@@ -30,9 +30,10 @@ Le mot de passe reste en clair dans le fichier ini. Restreignez les droits du fi
 ## Ouvrir et compiler dans Lazarus
 
 1. Fichier → Ouvrir → `src/division2.lpi`.
-2. Le projet ne force pas l'OS. Sur votre Lazarus Windows, la cible par défaut est Win64 / widgetset win32.
-3. Compiler (Maj+F9). L'exécutable est écrit dans `bin/`.
-4. Les tests du moteur : ouvrez `src/tests/test_buildengine.lpi`, ou en console :
+2. Le mode de compilation par défaut est **Win64** (widgetset win32 de Lazarus, aucun réglage GTK). L'exécutable sort dans `bin\`, les unités dans `lib\`.
+3. L'inspecteur de projet liste les unités et les fiches : fenêtre principale (`uMain`), assistant (`uWizard`), édition d'objet (`uItemEdit`), dialogue texte (`uTextDlg`). Double-cliquez une fiche pour l'ouvrir dans le concepteur.
+4. Compiler (Maj+F9).
+5. Les tests du moteur : ouvrez `src/tests/test_buildengine.lpi`, ou en console :
 
 ```text
 fpc -Mobjfpc -Sc -Sh -Fusrc/domain -FUlib/test -FElib/test src/tests/test_buildengine.lpr

@@ -1,0 +1,123 @@
+object frmWizard: TfrmWizard
+  Left = 320
+  Height = 390
+  Top = 160
+  Width = 580
+  BorderStyle = bsDialog
+  Caption = 'Premier démarrage — base Firebird'
+  ClientHeight = 390
+  ClientWidth = 580
+  Position = poScreenCenter
+  LCLVersion = '3.0.0.0'
+  object lblInfo: TLabel
+    Left = 16
+    Height = 64
+    Top = 12
+    Width = 548
+    AutoSize = False
+    Caption = 'Indiquez le serveur Firebird local. Le fichier .fdb doit être accessible par le compte du service Firebird. Le mot de passe est enregistré dans division2.ini.'
+    WordWrap = True
+  end
+  object lblHost: TLabel
+    Left = 16
+    Height = 16
+    Top = 92
+    Width = 28
+    Caption = 'Hôte'
+  end
+  object edHost: TEdit
+    Left = 160
+    Height = 28
+    Top = 88
+    Width = 392
+    TabOrder = 0
+    Text = 'localhost'
+  end
+  object lblPort: TLabel
+    Left = 16
+    Height = 16
+    Top = 124
+    Width = 22
+    Caption = 'Port'
+  end
+  object edPort: TEdit
+    Left = 160
+    Height = 28
+    Top = 120
+    Width = 80
+    TabOrder = 1
+    Text = '3050'
+  end
+  object lblDatabase: TLabel
+    Left = 16
+    Height = 16
+    Top = 156
+    Width = 64
+    Caption = 'Fichier .fdb'
+  end
+  object edDatabase: TEdit
+    Left = 160
+    Height = 28
+    Top = 152
+    Width = 392
+    TabOrder = 2
+  end
+  object lblUser: TLabel
+    Left = 16
+    Height = 16
+    Top = 188
+    Width = 62
+    Caption = 'Utilisateur'
+  end
+  object edUser: TEdit
+    Left = 160
+    Height = 28
+    Top = 184
+    Width = 200
+    TabOrder = 3
+    Text = 'SYSDBA'
+  end
+  object lblPassword: TLabel
+    Left = 16
+    Height = 16
+    Top = 220
+    Width = 78
+    Caption = 'Mot de passe'
+  end
+  object edPassword: TEdit
+    Left = 160
+    Height = 28
+    Top = 216
+    Width = 200
+    PasswordChar = '*'
+    TabOrder = 4
+  end
+  object btnCreate: TButton
+    Left = 16
+    Height = 30
+    Top = 340
+    Width = 210
+    Caption = 'Créer la base et importer'
+    ModalResult = mrYes
+    TabOrder = 5
+  end
+  object btnExisting: TButton
+    Left = 236
+    Height = 30
+    Top = 340
+    Width = 210
+    Caption = 'Utiliser une base existante'
+    ModalResult = mrOk
+    TabOrder = 6
+  end
+  object btnCancel: TButton
+    Left = 456
+    Height = 30
+    Top = 340
+    Width = 108
+    Cancel = True
+    Caption = 'Annuler'
+    ModalResult = mrCancel
+    TabOrder = 7
+  end
+end

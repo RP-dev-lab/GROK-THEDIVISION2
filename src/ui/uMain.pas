@@ -10,66 +10,103 @@ uses
 
 type
   TfrmMain = class(TForm)
+    Pages: TPageControl;
+    tsHome: TTabSheet;
+    HomeInfo: TMemo;
+    tsInv: TTabSheet;
+    pnlInv: TPanel;
+    InvSearch: TEdit;
+    btnInvAdd: TButton;
+    btnInvEdit: TButton;
+    btnInvDelete: TButton;
+    btnInvFav: TButton;
+    btnDuplicates: TButton;
+    btnRecal: TButton;
+    btnExport: TButton;
+    btnImport: TButton;
+    InvGrid: TStringGrid;
+    tsRef: TTabSheet;
+    pnlRef: TPanel;
+    pnlRefTop: TPanel;
+    RefKind: TComboBox;
+    RefSearch: TEdit;
+    RefGrid: TStringGrid;
+    RefMemo: TMemo;
+    tsGen: TTabSheet;
+    pnlGen: TPanel;
+    GenObjective: TComboBox;
+    GenSource: TComboBox;
+    GenSet: TComboBox;
+    GenBrand: TComboBox;
+    GenWatch: TCheckBox;
+    GenGroup: TCheckBox;
+    GenMods: TCheckBox;
+    GenExGear: TCheckBox;
+    GenExWeap: TCheckBox;
+    btnGenerate: TButton;
+    btnSaveBuild: TButton;
+    pnlGenList: TPanel;
+    GenList: TListBox;
+    GenMemo: TMemo;
+    tsSaved: TTabSheet;
+    SavedGrid: TStringGrid;
+    tsCompare: TTabSheet;
+    pnlCompare: TPanel;
+    CmpA: TComboBox;
+    CmpB: TComboBox;
+    btnCompare: TButton;
+    CmpMemo: TMemo;
+    Status: TStatusBar;
+    MainMenu1: TMainMenu;
+    miFile: TMenuItem;
+    miConnect: TMenuItem;
+    miQuit: TMenuItem;
+    miTools: TMenuItem;
+    miBackup: TMenuItem;
+    miReload: TMenuItem;
+    miTheme: TMenuItem;
+    miHelp: TMenuItem;
+    miAbout: TMenuItem;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
+    procedure QuitClick(Sender: TObject);
+    procedure InvSearchChange(Sender: TObject);
+    procedure InvAdd(Sender: TObject);
+    procedure InvEdit(Sender: TObject);
+    procedure InvDelete(Sender: TObject);
+    procedure InvFav(Sender: TObject);
+    procedure DuplicatesClick(Sender: TObject);
+    procedure RecalClick(Sender: TObject);
+    procedure ExportJsonClick(Sender: TObject);
+    procedure ImportJsonClick(Sender: TObject);
+    procedure RefSearchChange(Sender: TObject);
+    procedure RefSelect(Sender: TObject);
+    procedure GenerateClick(Sender: TObject);
+    procedure GenListClick(Sender: TObject);
+    procedure SaveResultClick(Sender: TObject);
+    procedure CompareClick(Sender: TObject);
+    procedure BackupClick(Sender: TObject);
+    procedure ReloadRefClick(Sender: TObject);
+    procedure WizardClick(Sender: TObject);
+    procedure ToggleTheme(Sender: TObject);
+    procedure AboutClick(Sender: TObject);
   private
     Cfg: TAppConfig;
     Session: TDbSession;
     Cat: TCatalog;
     Inventory: TItemArray;
-    Pages: TPageControl;
-    Status: TStatusBar;
     Dark: Boolean;
-    InvGrid: TStringGrid;
-    InvSearch: TEdit;
-    RefGrid: TStringGrid;
-    RefSearch: TEdit;
-    RefKind: TComboBox;
-    RefMemo: TMemo;
-    GenMemo: TMemo;
-    GenList: TListBox;
-    GenObjective: TComboBox;
-    GenSource: TComboBox;
-    GenSet: TComboBox;
-    GenBrand: TComboBox;
-    GenWatch, GenGroup, GenMods, GenExGear, GenExWeap: TCheckBox;
-    SavedGrid: TStringGrid;
-    CmpA, CmpB: TComboBox;
-    CmpMemo: TMemo;
-    HomeInfo: TMemo;
     LastResults: TOptResultArray;
-    procedure QuitClick(Sender: TObject);
     procedure ConnectOrWizard;
     procedure ReloadAll;
     procedure SetStatus(const Msg: string);
-    procedure BuildMenu;
-    procedure BuildPages;
+    procedure SetupGrids;
     procedure RefreshHome;
     procedure RefreshInventory;
     procedure RefreshReference;
     procedure RefreshSaved;
     procedure ApplyLook;
     function SelectedInventory: Integer;
-    procedure InvAdd(Sender: TObject);
-    procedure InvEdit(Sender: TObject);
-    procedure InvDelete(Sender: TObject);
-    procedure InvFav(Sender: TObject);
-    procedure InvSearchChange(Sender: TObject);
-    procedure RefSearchChange(Sender: TObject);
-    procedure RefSelect(Sender: TObject);
-    procedure GenerateClick(Sender: TObject);
-    procedure GenListClick(Sender: TObject);
-    procedure SaveResultClick(Sender: TObject);
-    procedure DuplicatesClick(Sender: TObject);
-    procedure RecalClick(Sender: TObject);
-    procedure ExportJsonClick(Sender: TObject);
-    procedure ImportJsonClick(Sender: TObject);
-    procedure BackupClick(Sender: TObject);
-    procedure ReloadRefClick(Sender: TObject);
-    procedure WizardClick(Sender: TObject);
-    procedure CompareClick(Sender: TObject);
-    procedure ToggleTheme(Sender: TObject);
-    procedure AboutClick(Sender: TObject);
   end;
 
 var
@@ -78,8 +115,41 @@ var
 implementation
 
 uses
-  uTheme, uWizard, uItemEdit, uMigrate, uRepo, uScoring, uAnalysis,
+  uTheme, uWizard, uItemEdit, uTextDlg, uMigrate, uRepo, uAnalysis,
   uExchange, Process;
+
+{$R *.lfm}
+
+procedure TfrmMain.FormCreate(Sender: TObject);
+begin
+  Dark := True;
+  SetupGrids;
+  Cfg := TAppConfig.Create;
+  Cfg.LoadFromFile(DefaultConfigPath);
+  if Cfg.DataRoot = '' then
+    Cfg.DataRoot := DetectDataRoot(ExtractFilePath(ParamStr(0)));
+  if SameText(Cfg.Theme, 'light') then
+    Dark := False;
+  ApplyLook;
+  ConnectOrWizard;
+end;
+
+procedure TfrmMain.SetupGrids;
+begin
+  InvGrid.Cells[0, 0] := 'Nom';
+  InvGrid.Cells[1, 0] := 'Emplacement';
+  InvGrid.Cells[2, 0] := 'Marque / ensemble';
+  InvGrid.Cells[3, 0] := 'Talent';
+  InvGrid.Cells[4, 0] := 'Qté';
+  InvGrid.Cells[5, 0] := 'Favori';
+  RefGrid.Cells[0, 0] := 'Nom';
+  RefGrid.Cells[1, 0] := 'Détail';
+  RefGrid.Cells[2, 0] := 'Id';
+  SavedGrid.Cells[0, 0] := 'Nom';
+  SavedGrid.Cells[1, 0] := 'Objectif';
+  SavedGrid.Cells[2, 0] := 'Score';
+  SavedGrid.Cells[3, 0] := 'Id';
+end;
 
 procedure TfrmMain.QuitClick(Sender: TObject);
 begin
@@ -88,287 +158,12 @@ end;
 
 procedure TfrmMain.SetStatus(const Msg: string);
 begin
-  if Status <> nil then
-    Status.SimpleText := Msg;
+  Status.SimpleText := Msg;
 end;
 
 procedure TfrmMain.ApplyLook;
 begin
   ApplyTheme(Self, Dark);
-end;
-
-procedure TfrmMain.BuildMenu;
-var
-  M: TMainMenu;
-  Fichier, Outils, Aide: TMenuItem;
-  function AddMenu(const Cap: string): TMenuItem;
-  begin
-    Result := TMenuItem.Create(Self);
-    Result.Caption := Cap;
-    M.Items.Add(Result);
-  end;
-  function Item(Parent: TMenuItem; const Cap: string; Handler: TNotifyEvent): TMenuItem;
-  begin
-    Result := TMenuItem.Create(Self);
-    Result.Caption := Cap;
-    Result.OnClick := Handler;
-    Parent.Add(Result);
-  end;
-begin
-  M := TMainMenu.Create(Self);
-  Fichier := AddMenu('Fichier');
-  Item(Fichier, 'Connexion...', @WizardClick);
-  Item(Fichier, 'Quitter', @QuitClick);
-  Outils := AddMenu('Outils');
-  Item(Outils, 'Sauvegarde Firebird...', @BackupClick);
-  Item(Outils, 'Recharger la référence', @ReloadRefClick);
-  Item(Outils, 'Thème sombre', @ToggleTheme);
-  Aide := AddMenu('Aide');
-  Item(Aide, 'À propos', @AboutClick);
-  Menu := M;
-end;
-
-procedure TfrmMain.BuildPages;
-var
-  Home, Inv, Ref, Gen, Saved, Cmp: TTabSheet;
-  B: TButton;
-  function Btn(Parent: TWinControl; const Cap: string; X, Y: Integer; Handler: TNotifyEvent): TButton;
-  begin
-    Result := TButton.Create(Self);
-    Result.Parent := Parent;
-    Result.Caption := Cap;
-    Result.Left := X;
-    Result.Top := Y;
-    Result.Width := 140;
-    Result.OnClick := Handler;
-  end;
-begin
-  Pages := TPageControl.Create(Self);
-  Pages.Parent := Self;
-  Pages.Align := alClient;
-  Home := TTabSheet.Create(Self);
-  Home.Caption := 'Accueil';
-  Home.PageControl := Pages;
-  HomeInfo := TMemo.Create(Self);
-  HomeInfo.Parent := Home;
-  HomeInfo.Align := alClient;
-  HomeInfo.ReadOnly := True;
-  HomeInfo.ScrollBars := ssVertical;
-
-  Inv := TTabSheet.Create(Self);
-  Inv.Caption := 'Inventaire';
-  Inv.PageControl := Pages;
-  InvSearch := TEdit.Create(Self);
-  InvSearch.Parent := Inv;
-  InvSearch.Left := 8;
-  InvSearch.Top := 8;
-  InvSearch.Width := 240;
-  InvSearch.OnChange := @InvSearchChange;
-  Btn(Inv, 'Ajouter', 260, 6, @InvAdd);
-  Btn(Inv, 'Modifier', 408, 6, @InvEdit);
-  Btn(Inv, 'Supprimer', 556, 6, @InvDelete);
-  Btn(Inv, 'Favori', 704, 6, @InvFav);
-  Btn(Inv, 'Doublons', 260, 36, @DuplicatesClick);
-  Btn(Inv, 'Recalibrage', 408, 36, @RecalClick);
-  Btn(Inv, 'Exporter JSON', 556, 36, @ExportJsonClick);
-  Btn(Inv, 'Importer JSON', 704, 36, @ImportJsonClick);
-  InvGrid := TStringGrid.Create(Self);
-  InvGrid.Parent := Inv;
-  InvGrid.Left := 8;
-  InvGrid.Top := 72;
-  InvGrid.Width := 980;
-  InvGrid.Height := 520;
-  InvGrid.Anchors := [akLeft, akTop, akRight, akBottom];
-  InvGrid.ColCount := 6;
-  InvGrid.RowCount := 2;
-  InvGrid.FixedRows := 1;
-  InvGrid.Options := InvGrid.Options + [goRowSelect, goColSizing, goThumbTracking];
-  InvGrid.Cells[0, 0] := 'Nom';
-  InvGrid.Cells[1, 0] := 'Emplacement';
-  InvGrid.Cells[2, 0] := 'Marque / ensemble';
-  InvGrid.Cells[3, 0] := 'Talent';
-  InvGrid.Cells[4, 0] := 'Qté';
-  InvGrid.Cells[5, 0] := 'Favori';
-  InvGrid.OnDblClick := @InvEdit;
-
-  Ref := TTabSheet.Create(Self);
-  Ref.Caption := 'Référence';
-  Ref.PageControl := Pages;
-  RefKind := TComboBox.Create(Self);
-  RefKind.Parent := Ref;
-  RefKind.Left := 8;
-  RefKind.Top := 8;
-  RefKind.Width := 180;
-  RefKind.Style := csDropDownList;
-  RefKind.Items.Add('Armes');
-  RefKind.Items.Add('Équipement');
-  RefKind.Items.Add('Talents');
-  RefKind.Items.Add('Marques');
-  RefKind.Items.Add('Ensembles');
-  RefKind.Items.Add('Compétences');
-  RefKind.ItemIndex := 0;
-  RefKind.OnChange := @RefSearchChange;
-  RefSearch := TEdit.Create(Self);
-  RefSearch.Parent := Ref;
-  RefSearch.Left := 200;
-  RefSearch.Top := 8;
-  RefSearch.Width := 240;
-  RefSearch.OnChange := @RefSearchChange;
-  RefGrid := TStringGrid.Create(Self);
-  RefGrid.Parent := Ref;
-  RefGrid.Left := 8;
-  RefGrid.Top := 40;
-  RefGrid.Width := 620;
-  RefGrid.Height := 540;
-  RefGrid.Anchors := [akLeft, akTop, akBottom];
-  RefGrid.ColCount := 3;
-  RefGrid.FixedRows := 1;
-  RefGrid.Options := RefGrid.Options + [goRowSelect, goColSizing];
-  RefGrid.OnClick := @RefSelect;
-  RefMemo := TMemo.Create(Self);
-  RefMemo.Parent := Ref;
-  RefMemo.Left := 640;
-  RefMemo.Top := 40;
-  RefMemo.Width := 360;
-  RefMemo.Height := 540;
-  RefMemo.Anchors := [akLeft, akTop, akRight, akBottom];
-  RefMemo.ReadOnly := True;
-  RefMemo.ScrollBars := ssVertical;
-
-  Gen := TTabSheet.Create(Self);
-  Gen.Caption := 'Générateur';
-  Gen.PageControl := Pages;
-  GenObjective := TComboBox.Create(Self);
-  GenObjective.Parent := Gen;
-  GenObjective.Left := 8;
-  GenObjective.Top := 8;
-  GenObjective.Width := 140;
-  GenObjective.Style := csDropDownList;
-  GenObjective.Items.CommaText := 'dps,tank,skill,hybrid';
-  GenObjective.ItemIndex := 0;
-  GenSource := TComboBox.Create(Self);
-  GenSource.Parent := Gen;
-  GenSource.Left := 156;
-  GenSource.Top := 8;
-  GenSource.Width := 180;
-  GenSource.Style := csDropDownList;
-  GenSource.Items.Add('Inventaire');
-  GenSource.Items.Add('Base complète (cible)');
-  GenSource.ItemIndex := 0;
-  GenSet := TComboBox.Create(Self);
-  GenSet.Parent := Gen;
-  GenSet.Left := 344;
-  GenSet.Top := 8;
-  GenSet.Width := 200;
-  GenBrand := TComboBox.Create(Self);
-  GenBrand.Parent := Gen;
-  GenBrand.Left := 552;
-  GenBrand.Top := 8;
-  GenBrand.Width := 200;
-  GenWatch := TCheckBox.Create(Self);
-  GenWatch.Parent := Gen;
-  GenWatch.Left := 8;
-  GenWatch.Top := 40;
-  GenWatch.Caption := 'Montre SHD';
-  GenWatch.Checked := True;
-  GenGroup := TCheckBox.Create(Self);
-  GenGroup.Parent := Gen;
-  GenGroup.Left := 140;
-  GenGroup.Top := 40;
-  GenGroup.Caption := 'En groupe';
-  GenMods := TCheckBox.Create(Self);
-  GenMods.Parent := Gen;
-  GenMods.Left := 260;
-  GenMods.Top := 40;
-  GenMods.Caption := 'Meilleurs mods d''arme';
-  GenExGear := TCheckBox.Create(Self);
-  GenExGear.Parent := Gen;
-  GenExGear.Left := 460;
-  GenExGear.Top := 40;
-  GenExGear.Caption := 'Exotique armure';
-  GenExWeap := TCheckBox.Create(Self);
-  GenExWeap.Parent := Gen;
-  GenExWeap.Left := 620;
-  GenExWeap.Top := 40;
-  GenExWeap.Caption := 'Exotique arme';
-  Btn(Gen, 'Générer', 8, 70, @GenerateClick);
-  Btn(Gen, 'Enregistrer', 156, 70, @SaveResultClick);
-  GenList := TListBox.Create(Self);
-  GenList.Parent := Gen;
-  GenList.Left := 8;
-  GenList.Top := 108;
-  GenList.Width := 300;
-  GenList.Height := 470;
-  GenList.Anchors := [akLeft, akTop, akBottom];
-  GenList.OnClick := @GenListClick;
-  GenMemo := TMemo.Create(Self);
-  GenMemo.Parent := Gen;
-  GenMemo.Left := 316;
-  GenMemo.Top := 108;
-  GenMemo.Width := 680;
-  GenMemo.Height := 470;
-  GenMemo.Anchors := [akLeft, akTop, akRight, akBottom];
-  GenMemo.ReadOnly := True;
-  GenMemo.ScrollBars := ssVertical;
-
-  Saved := TTabSheet.Create(Self);
-  Saved.Caption := 'Builds';
-  Saved.PageControl := Pages;
-  SavedGrid := TStringGrid.Create(Self);
-  SavedGrid.Parent := Saved;
-  SavedGrid.Align := alClient;
-  SavedGrid.ColCount := 4;
-  SavedGrid.FixedRows := 1;
-  SavedGrid.Options := SavedGrid.Options + [goRowSelect, goColSizing];
-  SavedGrid.Cells[0, 0] := 'Nom';
-  SavedGrid.Cells[1, 0] := 'Objectif';
-  SavedGrid.Cells[2, 0] := 'Score';
-  SavedGrid.Cells[3, 0] := 'Id';
-
-  Cmp := TTabSheet.Create(Self);
-  Cmp.Caption := 'Comparaison';
-  Cmp.PageControl := Pages;
-  CmpA := TComboBox.Create(Self);
-  CmpA.Parent := Cmp;
-  CmpA.Left := 8;
-  CmpA.Top := 8;
-  CmpA.Width := 280;
-  CmpB := TComboBox.Create(Self);
-  CmpB.Parent := Cmp;
-  CmpB.Left := 300;
-  CmpB.Top := 8;
-  CmpB.Width := 280;
-  Btn(Cmp, 'Comparer', 600, 6, @CompareClick);
-  CmpMemo := TMemo.Create(Self);
-  CmpMemo.Parent := Cmp;
-  CmpMemo.Left := 8;
-  CmpMemo.Top := 44;
-  CmpMemo.Width := 980;
-  CmpMemo.Height := 540;
-  CmpMemo.Anchors := [akLeft, akTop, akRight, akBottom];
-  CmpMemo.ReadOnly := True;
-  CmpMemo.ScrollBars := ssVertical;
-  B := nil;
-end;
-
-procedure TfrmMain.FormCreate(Sender: TObject);
-begin
-  Caption := 'Division 2 — gestionnaire d''équipement';
-  Width := 1100;
-  Height := 760;
-  Position := poScreenCenter;
-  Dark := True;
-  Cfg := TAppConfig.Create;
-  Cfg.LoadFromFile(DefaultConfigPath);
-  if Cfg.DataRoot = '' then
-    Cfg.DataRoot := DetectDataRoot(ExtractFilePath(ParamStr(0)));
-  BuildMenu;
-  BuildPages;
-  Status := TStatusBar.Create(Self);
-  Status.Parent := Self;
-  Status.SimplePanel := True;
-  ApplyLook;
-  ConnectOrWizard;
 end;
 
 procedure TfrmMain.FormDestroy(Sender: TObject);
@@ -863,7 +658,7 @@ begin
   for I := 0 to High(Found) do
     Msg := Msg + Format('Exemplaire %d est inférieur à %d. %s%s',
       [Found[I].WorseUid, Found[I].BetterUid, Found[I].Reason, LineEnding]);
-  ShowMessage(Msg);
+  ShowText('Doublons', Msg);
 end;
 
 procedure TfrmMain.RecalClick(Sender: TObject);
@@ -877,7 +672,7 @@ begin
     Exit;
   Req := DefaultRequest;
   Recal := SuggestRecal(Inventory[Idx], Cat, Req);
-  ShowMessage(Recal.Note);
+  ShowText('Recalibrage', Recal.Note);
 end;
 
 procedure TfrmMain.ExportJsonClick(Sender: TObject);
@@ -973,7 +768,6 @@ begin
   finally
     Dlg.Free;
   end;
-  Cmd := '';
 end;
 
 procedure TfrmMain.ReloadRefClick(Sender: TObject);
@@ -1028,7 +822,8 @@ end;
 
 procedure TfrmMain.AboutClick(Sender: TObject);
 begin
-  ShowMessage('Gestionnaire d''équipement The Division 2.' + LineEnding +
+  ShowText('À propos',
+    'Gestionnaire d''équipement The Division 2.' + LineEnding +
     'Données : div2hub/game-data (CC BY 4.0), snapshot du 27 novembre 2026.' + LineEnding +
     'Non affilié à Ubisoft.');
 end;

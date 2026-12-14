@@ -5,106 +5,212 @@ unit uItemEdit;
 interface
 
 uses
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, ExtCtrls,
   uModels, uCatalog;
 
-function EditOwnedItem(Cat: TCatalog; var Item: TItem; const Creating: Boolean): Boolean;
-
-implementation
-
-uses
-  SysUtils, Classes, Forms, Controls, StdCtrls, ExtCtrls, Dialogs, uScoring;
-
 type
-  TRollEdit = record
-    Kind: string;
-    Index: Integer;
-    Spec: string;
-    Attr: TComboBox;
-    Value: TEdit;
-  end;
-
-  TItemDlg = class
-    Cat: TCatalog;
-    Creating: Boolean;
-    Source: TItem;
-    F: TForm;
-    Search: TEdit;
-    List: TListBox;
-    RollsHost: TScrollBox;
-    Talent: TComboBox;
-    Qty: TEdit;
-    Notes: TEdit;
-    Fav: TCheckBox;
-    Candidates: array of TItem;
-    Editors: array of TRollEdit;
-    procedure SearchChange(Sender: TObject);
-    procedure ListClick(Sender: TObject);
+  TfrmItemEdit = class(TForm)
+    pnlTop: TPanel;
+    lblSearch: TLabel;
+    edSearch: TEdit;
+    pnlBottom: TPanel;
+    lblQty: TLabel;
+    edQty: TEdit;
+    cbFav: TCheckBox;
+    lblNotes: TLabel;
+    edNotes: TEdit;
+    btnOk: TButton;
+    btnCancel: TButton;
+    pnlRolls: TPanel;
+    lblTalent: TLabel;
+    cbTalent: TComboBox;
+    lblRoll1: TLabel;
+    cbRoll1: TComboBox;
+    edRoll1: TEdit;
+    lblRoll2: TLabel;
+    cbRoll2: TComboBox;
+    edRoll2: TEdit;
+    lblRoll3: TLabel;
+    cbRoll3: TComboBox;
+    edRoll3: TEdit;
+    lblRoll4: TLabel;
+    cbRoll4: TComboBox;
+    edRoll4: TEdit;
+    lblRoll5: TLabel;
+    cbRoll5: TComboBox;
+    edRoll5: TEdit;
+    lblRoll6: TLabel;
+    cbRoll6: TComboBox;
+    edRoll6: TEdit;
+    lblRoll7: TLabel;
+    cbRoll7: TComboBox;
+    edRoll7: TEdit;
+    lblRoll8: TLabel;
+    cbRoll8: TComboBox;
+    edRoll8: TEdit;
+    lblRoll9: TLabel;
+    cbRoll9: TComboBox;
+    edRoll9: TEdit;
+    lbItems: TListBox;
+    procedure FormShow(Sender: TObject);
+    procedure edSearchChange(Sender: TObject);
+    procedure lbItemsClick(Sender: TObject);
+  private
+    FCat: TCatalog;
+    FCreating: Boolean;
+    FSource: TItem;
+    FCandidates: array of TItem;
+    FRollKind: array[1..9] of string;
+    FRollIndex: array[1..9] of Integer;
+    FRollUsed: array[1..9] of Boolean;
+    function RollLabel(Index: Integer): TLabel;
+    function RollCombo(Index: Integer): TComboBox;
+    function RollEdit(Index: Integer): TEdit;
     procedure RefillList;
     procedure BuildRolls(const Template: TItem);
     procedure ApplyExisting;
-    function Execute(var Item: TItem): Boolean;
+  public
+    function Execute(ACat: TCatalog; var Item: TItem; Creating: Boolean): Boolean;
   end;
 
-procedure TItemDlg.RefillList;
+function EditOwnedItem(ACat: TCatalog; var Item: TItem; const Creating: Boolean): Boolean;
+
+var
+  frmItemEdit: TfrmItemEdit;
+
+implementation
+
+{$R *.lfm}
+
+function EditOwnedItem(ACat: TCatalog; var Item: TItem; const Creating: Boolean): Boolean;
+var
+  Dlg: TfrmItemEdit;
+begin
+  Dlg := TfrmItemEdit.Create(nil);
+  try
+    Result := Dlg.Execute(ACat, Item, Creating);
+  finally
+    Dlg.Free;
+  end;
+end;
+
+function TfrmItemEdit.RollLabel(Index: Integer): TLabel;
+begin
+  case Index of
+    1: Result := lblRoll1;
+    2: Result := lblRoll2;
+    3: Result := lblRoll3;
+    4: Result := lblRoll4;
+    5: Result := lblRoll5;
+    6: Result := lblRoll6;
+    7: Result := lblRoll7;
+    8: Result := lblRoll8;
+  else
+    Result := lblRoll9;
+  end;
+end;
+
+function TfrmItemEdit.RollCombo(Index: Integer): TComboBox;
+begin
+  case Index of
+    1: Result := cbRoll1;
+    2: Result := cbRoll2;
+    3: Result := cbRoll3;
+    4: Result := cbRoll4;
+    5: Result := cbRoll5;
+    6: Result := cbRoll6;
+    7: Result := cbRoll7;
+    8: Result := cbRoll8;
+  else
+    Result := cbRoll9;
+  end;
+end;
+
+function TfrmItemEdit.RollEdit(Index: Integer): TEdit;
+begin
+  case Index of
+    1: Result := edRoll1;
+    2: Result := edRoll2;
+    3: Result := edRoll3;
+    4: Result := edRoll4;
+    5: Result := edRoll5;
+    6: Result := edRoll6;
+    7: Result := edRoll7;
+    8: Result := edRoll8;
+  else
+    Result := edRoll9;
+  end;
+end;
+
+procedure TfrmItemEdit.RefillList;
 var
   I, N: Integer;
   Needle: string;
   It: TItem;
 begin
-  List.Items.BeginUpdate;
+  lbItems.Items.BeginUpdate;
   try
-    List.Clear;
-    SetLength(Candidates, 0);
+    lbItems.Clear;
+    SetLength(FCandidates, 0);
     N := 0;
-    Needle := LowerCase(Trim(Search.Text));
-    for I := 0 to High(Cat.Gear) do
+    Needle := LowerCase(Trim(edSearch.Text));
+    for I := 0 to High(FCat.Gear) do
     begin
-      It := Cat.Gear[I];
+      It := FCat.Gear[I];
       if (Needle <> '') and (Pos(Needle, LowerCase(It.Name)) = 0) and
          (Pos(Needle, LowerCase(It.BrandName)) = 0) and
          (Pos(Needle, LowerCase(It.SetName)) = 0) then
         Continue;
-      if N >= 80 then
+      if N >= 100 then
         Break;
-      SetLength(Candidates, N + 1);
-      Candidates[N] := It;
-      List.Items.Add(It.Name + ' — ' + FrSlot(It.Slot));
+      SetLength(FCandidates, N + 1);
+      FCandidates[N] := It;
+      lbItems.Items.Add(It.Name + ' — ' + FrSlot(It.Slot));
       Inc(N);
     end;
-    for I := 0 to High(Cat.Weapons) do
+    for I := 0 to High(FCat.Weapons) do
     begin
-      if N >= 120 then
+      if N >= 160 then
         Break;
-      It := Cat.Weapons[I];
+      It := FCat.Weapons[I];
       if (Needle <> '') and (Pos(Needle, LowerCase(It.Name)) = 0) then
         Continue;
-      SetLength(Candidates, N + 1);
-      Candidates[N] := It;
-      List.Items.Add(It.Name + ' — ' + FrClass(It.WeaponClass));
+      SetLength(FCandidates, N + 1);
+      FCandidates[N] := It;
+      lbItems.Items.Add(It.Name + ' — ' + FrClass(It.WeaponClass));
       Inc(N);
     end;
   finally
-    List.Items.EndUpdate;
+    lbItems.Items.EndUpdate;
   end;
 end;
 
-procedure TItemDlg.BuildRolls(const Template: TItem);
+procedure TfrmItemEdit.BuildRolls(const Template: TItem);
 var
-  S, I, Top: Integer;
+  S, I, SlotN: Integer;
   Mode, Ident, Excl: string;
   HasValue, Pct: Boolean;
   Value: Double;
   Attrs: TAttributeArray;
-  Lab: TLabel;
-  Ed: TRollEdit;
+  Combo: TComboBox;
+  Edit: TEdit;
 begin
-  while RollsHost.ControlCount > 0 do
-    RollsHost.Controls[0].Free;
-  SetLength(Editors, 0);
-  Top := 4;
-  Talent.Items.Clear;
-  Talent.Text := Template.Talent;
-  Talent.Enabled := True;
+  cbTalent.Items.Clear;
+  cbTalent.Text := '';
+  cbTalent.Enabled := True;
+  for SlotN := 1 to 9 do
+  begin
+    FRollUsed[SlotN] := False;
+    FRollKind[SlotN] := '';
+    FRollIndex[SlotN] := 0;
+    RollLabel(SlotN).Visible := False;
+    RollCombo(SlotN).Visible := False;
+    RollEdit(SlotN).Visible := False;
+    RollCombo(SlotN).Items.Clear;
+    RollCombo(SlotN).Enabled := True;
+    RollEdit(SlotN).Text := '';
+  end;
+  SlotN := 0;
   for S := 0 to High(Template.Specs) do
   begin
     ParseSlotSpec(Template.Specs[S].Spec, Mode, Ident, HasValue, Value, Pct, Excl);
@@ -112,265 +218,185 @@ begin
     begin
       if Mode = 'fixed' then
       begin
-        Talent.Items.Add(Ident);
-        Talent.ItemIndex := 0;
-        Talent.Enabled := False;
+        cbTalent.Items.Add(Ident);
+        cbTalent.ItemIndex := 0;
+        cbTalent.Enabled := False;
       end
       else
-        for I := 0 to High(Cat.Talents) do
-          if HasToken(Cat.Talents[I].Compatibility, Ident) then
-            Talent.Items.Add(Cat.Talents[I].Name);
+        for I := 0 to High(FCat.Talents) do
+          if HasToken(FCat.Talents[I].Compatibility, Ident) then
+            cbTalent.Items.Add(FCat.Talents[I].Name);
     end
-    else if (Template.Specs[S].Kind = 'core') or (Template.Specs[S].Kind = 'minor') or
-            (Template.Specs[S].Kind = 'mod') then
+    else if ((Template.Specs[S].Kind = 'core') or (Template.Specs[S].Kind = 'minor') or
+            (Template.Specs[S].Kind = 'mod')) and (SlotN < 9) then
     begin
-      Lab := TLabel.Create(F);
-      Lab.Parent := RollsHost;
-      Lab.Left := 4;
-      Lab.Top := Top + 4;
-      Lab.Caption := Template.Specs[S].Kind + ' ' + IntToStr(Template.Specs[S].Index);
-      Ed.Kind := Template.Specs[S].Kind;
-      Ed.Index := Template.Specs[S].Index;
-      Ed.Spec := Template.Specs[S].Spec;
-      Ed.Attr := TComboBox.Create(F);
-      Ed.Attr.Parent := RollsHost;
-      Ed.Attr.Left := 90;
-      Ed.Attr.Top := Top;
-      Ed.Attr.Width := 220;
-      Ed.Value := TEdit.Create(F);
-      Ed.Value.Parent := RollsHost;
-      Ed.Value.Left := 316;
-      Ed.Value.Top := Top;
-      Ed.Value.Width := 70;
+      Inc(SlotN);
+      FRollUsed[SlotN] := True;
+      FRollKind[SlotN] := Template.Specs[S].Kind;
+      FRollIndex[SlotN] := Template.Specs[S].Index;
+      RollLabel(SlotN).Visible := True;
+      RollLabel(SlotN).Caption := Template.Specs[S].Kind + ' ' + IntToStr(Template.Specs[S].Index);
+      Combo := RollCombo(SlotN);
+      Edit := RollEdit(SlotN);
+      Combo.Visible := True;
+      Edit.Visible := True;
+      Combo.Items.Clear;
       if Mode = 'fixed' then
       begin
-        Ed.Attr.Items.Add(Ident);
-        Ed.Attr.ItemIndex := 0;
-        Ed.Attr.Enabled := False;
+        Combo.Items.Add(Ident);
+        Combo.ItemIndex := 0;
+        Combo.Enabled := False;
         if HasValue then
-          Ed.Value.Text := FloatToStr(Value)
-        else if Cat.AttributeById(Ident).Id <> '' then
-          Ed.Value.Text := FloatToStr(Cat.AttributeById(Ident).RangeMax)
+          Edit.Text := FloatToStr(Value)
+        else if FCat.AttributeById(Ident).Id <> '' then
+          Edit.Text := FloatToStr(FCat.AttributeById(Ident).RangeMax)
         else
-          Ed.Value.Text := '0';
+          Edit.Text := '0';
       end
       else if (Mode = 'type') and (Template.Specs[S].Kind = 'mod') then
       begin
-        for I := 0 to High(Cat.GearMods) do
-          Ed.Attr.Items.Add(Cat.StatFr(Cat.GearMods[I].StatId));
-        Ed.Attr.Items.Clear;
-        for I := 0 to High(Cat.GearMods) do
-          Ed.Attr.Items.Add(Cat.GearMods[I].Id);
-        if Ed.Attr.Items.Count > 0 then
-          Ed.Attr.ItemIndex := 0;
+        for I := 0 to High(FCat.GearMods) do
+          Combo.Items.Add(FCat.GearMods[I].Id);
+        if Combo.Items.Count > 0 then
+          Combo.ItemIndex := 0;
       end
       else if Mode = 'type' then
       begin
-        Attrs := Cat.AttributesMatching(Ident, Excl);
+        Attrs := FCat.AttributesMatching(Ident, Excl);
         for I := 0 to High(Attrs) do
-          Ed.Attr.Items.Add(Attrs[I].Id);
-        if Ed.Attr.Items.Count > 0 then
+          Combo.Items.Add(Attrs[I].Id);
+        if Combo.Items.Count > 0 then
         begin
-          Ed.Attr.ItemIndex := 0;
-          Ed.Value.Text := FloatToStr(Cat.AttributeById(Ed.Attr.Text).RangeMax);
+          Combo.ItemIndex := 0;
+          Edit.Text := FloatToStr(FCat.AttributeById(Combo.Text).RangeMax);
         end;
       end;
-      SetLength(Editors, Length(Editors) + 1);
-      Editors[High(Editors)] := Ed;
-      Top := Top + 30;
     end;
   end;
   if Template.Talent <> '' then
   begin
-    Talent.ItemIndex := Talent.Items.IndexOf(Template.Talent);
-    if Talent.ItemIndex < 0 then
-      Talent.Text := Template.Talent;
+    cbTalent.ItemIndex := cbTalent.Items.IndexOf(Template.Talent);
+    if cbTalent.ItemIndex < 0 then
+      cbTalent.Text := Template.Talent;
   end;
 end;
 
-procedure TItemDlg.ApplyExisting;
+procedure TfrmItemEdit.ApplyExisting;
 var
-  I, J: Integer;
+  SlotN, J: Integer;
+  Combo: TComboBox;
 begin
-  for I := 0 to High(Editors) do
-    for J := 0 to High(Source.Rolls) do
-      if (Source.Rolls[J].SlotKind = Editors[I].Kind) and
-         (Source.Rolls[J].SlotIndex = Editors[I].Index) then
-      begin
-        Editors[I].Attr.ItemIndex := Editors[I].Attr.Items.IndexOf(Source.Rolls[J].AttributeId);
-        if Editors[I].Attr.ItemIndex < 0 then
-          Editors[I].Attr.Text := Source.Rolls[J].AttributeId;
-        Editors[I].Value.Text := FloatToStr(Source.Rolls[J].Value);
-      end;
+  for SlotN := 1 to 9 do
+    if FRollUsed[SlotN] then
+      for J := 0 to High(FSource.Rolls) do
+        if (FSource.Rolls[J].SlotKind = FRollKind[SlotN]) and
+           (FSource.Rolls[J].SlotIndex = FRollIndex[SlotN]) then
+        begin
+          Combo := RollCombo(SlotN);
+          Combo.ItemIndex := Combo.Items.IndexOf(FSource.Rolls[J].AttributeId);
+          if Combo.ItemIndex < 0 then
+            Combo.Text := FSource.Rolls[J].AttributeId;
+          RollEdit(SlotN).Text := FloatToStr(FSource.Rolls[J].Value);
+        end;
 end;
 
-procedure TItemDlg.SearchChange(Sender: TObject);
+procedure TfrmItemEdit.FormShow(Sender: TObject);
 begin
+  edSearch.Text := FSource.Name;
+  edQty.Text := IntToStr(FSource.Quantity);
+  cbFav.Checked := FSource.Favourite;
+  edNotes.Text := FSource.Notes;
   RefillList;
+  if FCreating then
+  begin
+    lbItems.Enabled := True;
+    edSearch.Enabled := True;
+  end
+  else
+  begin
+    lbItems.Enabled := False;
+    edSearch.Enabled := False;
+    BuildRolls(FSource);
+    ApplyExisting;
+  end;
 end;
 
-procedure TItemDlg.ListClick(Sender: TObject);
+procedure TfrmItemEdit.edSearchChange(Sender: TObject);
 begin
-  if List.ItemIndex >= 0 then
-    BuildRolls(Candidates[List.ItemIndex]);
+  if (FCat <> nil) and edSearch.Enabled then
+    RefillList;
 end;
 
-function TItemDlg.Execute(var Item: TItem): Boolean;
+procedure TfrmItemEdit.lbItemsClick(Sender: TObject);
+begin
+  if FCreating and (lbItems.ItemIndex >= 0) then
+    BuildRolls(FCandidates[lbItems.ItemIndex]);
+end;
+
+function TfrmItemEdit.Execute(ACat: TCatalog; var Item: TItem; Creating: Boolean): Boolean;
 var
-  I: Integer;
+  SlotN: Integer;
   Chosen: TItem;
   Roll: TRoll;
   Attr: TAttributeInfo;
-  Ok, Cancel: TButton;
   SavedUid: Integer;
 begin
   Result := False;
+  FCat := ACat;
+  FCreating := Creating;
+  FSource := Item;
   SavedUid := Item.Uid;
-  F := TForm.Create(nil);
-  try
-    F.Caption := 'Pièce de l''inventaire';
-    F.Position := poScreenCenter;
-    F.BorderStyle := bsDialog;
-    F.ClientWidth := 720;
-    F.ClientHeight := 560;
-    Search := TEdit.Create(F);
-    Search.Parent := F;
-    Search.Left := 16;
-    Search.Top := 12;
-    Search.Width := 300;
-    Search.OnChange := @SearchChange;
-    List := TListBox.Create(F);
-    List.Parent := F;
-    List.Left := 16;
-    List.Top := 44;
-    List.Width := 300;
-    List.Height := 240;
-    List.OnClick := @ListClick;
-    RollsHost := TScrollBox.Create(F);
-    RollsHost.Parent := F;
-    RollsHost.Left := 328;
-    RollsHost.Top := 44;
-    RollsHost.Width := 376;
-    RollsHost.Height := 300;
-    Talent := TComboBox.Create(F);
-    Talent.Parent := F;
-    Talent.Left := 16;
-    Talent.Top := 312;
-    Talent.Width := 300;
-    with TLabel.Create(F) do
+  if ShowModal <> mrOk then
+    Exit;
+  if Creating then
+  begin
+    if lbItems.ItemIndex < 0 then
     begin
-      Parent := F;
-      Left := 16;
-      Top := 292;
-      Caption := 'Talent';
-    end;
-    Qty := TEdit.Create(F);
-    Qty.Parent := F;
-    Qty.Left := 16;
-    Qty.Top := 360;
-    Qty.Width := 60;
-    Qty.Text := IntToStr(Item.Quantity);
-    Fav := TCheckBox.Create(F);
-    Fav.Parent := F;
-    Fav.Left := 160;
-    Fav.Top := 362;
-    Fav.Width := 140;
-    Fav.Caption := 'Favori';
-    Fav.Checked := Item.Favourite;
-    Notes := TEdit.Create(F);
-    Notes.Parent := F;
-    Notes.Left := 16;
-    Notes.Top := 400;
-    Notes.Width := 680;
-    Notes.Text := Item.Notes;
-    Ok := TButton.Create(F);
-    Ok.Parent := F;
-    Ok.Caption := 'Enregistrer';
-    Ok.ModalResult := mrOk;
-    Ok.Left := 480;
-    Ok.Top := 512;
-    Ok.Default := True;
-    Cancel := TButton.Create(F);
-    Cancel.Parent := F;
-    Cancel.Caption := 'Annuler';
-    Cancel.ModalResult := mrCancel;
-    Cancel.Left := 592;
-    Cancel.Top := 512;
-    Cancel.Cancel := True;
-    Search.Text := Item.Name;
-    RefillList;
-    if not Creating then
-    begin
-      BuildRolls(Item);
-      ApplyExisting;
-    end;
-    if F.ShowModal <> mrOk then
+      ShowMessage('Choisissez une pièce de la base de référence.');
       Exit;
-    if Creating then
+    end;
+    Chosen := FCandidates[lbItems.ItemIndex];
+    Chosen.Uid := 0;
+  end
+  else
+  begin
+    Chosen := FSource;
+    Chosen.Uid := SavedUid;
+  end;
+  Item := Chosen;
+  Item.Quantity := StrToIntDef(edQty.Text, 1);
+  if Item.Quantity < 1 then
+    Item.Quantity := 1;
+  Item.Favourite := cbFav.Checked;
+  Item.Notes := edNotes.Text;
+  Item.Talent := cbTalent.Text;
+  SetLength(Item.Rolls, 0);
+  for SlotN := 1 to 9 do
+  begin
+    if not FRollUsed[SlotN] then
+      Continue;
+    if RollCombo(SlotN).Text = '' then
+      Continue;
+    Roll := Default(TRoll);
+    Roll.SlotKind := FRollKind[SlotN];
+    Roll.SlotIndex := FRollIndex[SlotN];
+    Roll.AttributeId := RollCombo(SlotN).Text;
+    Roll.Value := StrToFloatDef(StringReplace(RollEdit(SlotN).Text, ',', '.', [rfReplaceAll]), 0);
+    Attr := FCat.AttributeById(Roll.AttributeId);
+    if Attr.Id <> '' then
     begin
-      if List.ItemIndex < 0 then
-      begin
-        ShowMessage('Choisissez une pièce de la base de référence.');
-        Exit;
-      end;
-      Chosen := Candidates[List.ItemIndex];
-      Chosen.Uid := 0;
+      Roll.StatId := Attr.StatId;
+      Roll.IsPercent := Attr.IsPercent;
     end
     else
     begin
-      Chosen := Item;
-      Chosen.Uid := SavedUid;
+      Roll.StatId := Roll.AttributeId;
+      Roll.IsPercent := True;
     end;
-    Item := Chosen;
-    Item.Quantity := StrToIntDef(Qty.Text, 1);
-    if Item.Quantity < 1 then
-      Item.Quantity := 1;
-    Item.Favourite := Fav.Checked;
-    Item.Notes := Notes.Text;
-    Item.Talent := Talent.Text;
-    SetLength(Item.Rolls, 0);
-    for I := 0 to High(Editors) do
-    begin
-      if (Editors[I].Attr = nil) or (Editors[I].Attr.Text = '') then
-        Continue;
-      Roll := Default(TRoll);
-      Roll.SlotKind := Editors[I].Kind;
-      Roll.SlotIndex := Editors[I].Index;
-      Roll.AttributeId := Editors[I].Attr.Text;
-      Roll.Value := StrToFloatDef(StringReplace(Editors[I].Value.Text, ',', '.', [rfReplaceAll]), 0);
-      Attr := Cat.AttributeById(Roll.AttributeId);
-      if Attr.Id <> '' then
-      begin
-        Roll.StatId := Attr.StatId;
-        Roll.IsPercent := Attr.IsPercent;
-      end
-      else
-      begin
-        Roll.StatId := Roll.AttributeId;
-        Roll.IsPercent := True;
-      end;
-      SetLength(Item.Rolls, Length(Item.Rolls) + 1);
-      Item.Rolls[High(Item.Rolls)] := Roll;
-    end;
-    Result := True;
-  finally
-    F.Free;
+    SetLength(Item.Rolls, Length(Item.Rolls) + 1);
+    Item.Rolls[High(Item.Rolls)] := Roll;
   end;
-end;
-
-function EditOwnedItem(Cat: TCatalog; var Item: TItem; const Creating: Boolean): Boolean;
-var
-  Dlg: TItemDlg;
-begin
-  Dlg := TItemDlg.Create;
-  try
-    Dlg.Cat := Cat;
-    Dlg.Creating := Creating;
-    Dlg.Source := Item;
-    Result := Dlg.Execute(Item);
-  finally
-    Dlg.Free;
-  end;
+  Result := True;
 end;
 
 end.

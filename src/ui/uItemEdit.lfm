@@ -1,0 +1,330 @@
+object frmItemEdit: TfrmItemEdit
+  Left = 240
+  Height = 680
+  Top = 80
+  Width = 900
+  BorderStyle = bsDialog
+  Caption = 'Pièce de l''inventaire'
+  ClientHeight = 680
+  ClientWidth = 900
+  Position = poScreenCenter
+  OnShow = FormShow
+  LCLVersion = '3.0.0.0'
+  object pnlTop: TPanel
+    Left = 0
+    Height = 48
+    Top = 0
+    Width = 900
+    Align = alTop
+    BevelOuter = bvNone
+    ClientHeight = 48
+    ClientWidth = 900
+    TabOrder = 0
+    object lblSearch: TLabel
+      Left = 12
+      Height = 16
+      Top = 16
+      Width = 64
+      Caption = 'Recherche'
+    end
+    object edSearch: TEdit
+      Left = 88
+      Height = 28
+      Top = 10
+      Width = 280
+      OnChange = edSearchChange
+      TabOrder = 0
+    end
+  end
+  object pnlBottom: TPanel
+    Left = 0
+    Height = 108
+    Top = 572
+    Width = 900
+    Align = alBottom
+    BevelOuter = bvNone
+    ClientHeight = 108
+    ClientWidth = 900
+    TabOrder = 1
+    object lblQty: TLabel
+      Left = 12
+      Height = 16
+      Top = 14
+      Width = 52
+      Caption = 'Quantité'
+    end
+    object edQty: TEdit
+      Left = 80
+      Height = 28
+      Top = 8
+      Width = 64
+      TabOrder = 0
+      Text = '1'
+    end
+    object cbFav: TCheckBox
+      Left = 168
+      Height = 22
+      Top = 12
+      Width = 120
+      Caption = 'Favori'
+      TabOrder = 1
+    end
+    object lblNotes: TLabel
+      Left = 12
+      Height = 16
+      Top = 48
+      Width = 32
+      Caption = 'Notes'
+    end
+    object edNotes: TEdit
+      Left = 80
+      Height = 28
+      Top = 42
+      Width = 480
+      TabOrder = 2
+    end
+    object btnOk: TButton
+      Left = 668
+      Height = 30
+      Top = 64
+      Width = 100
+      Caption = 'Enregistrer'
+      Default = True
+      ModalResult = mrOk
+      TabOrder = 3
+    end
+    object btnCancel: TButton
+      Left = 776
+      Height = 30
+      Top = 64
+      Width = 100
+      Cancel = True
+      Caption = 'Annuler'
+      ModalResult = mrCancel
+      TabOrder = 4
+    end
+  end
+  object pnlRolls: TPanel
+    Left = 460
+    Height = 524
+    Top = 48
+    Width = 440
+    Align = alRight
+    BevelOuter = bvNone
+    ClientHeight = 524
+    ClientWidth = 440
+    TabOrder = 2
+    object lblTalent: TLabel
+      Left = 8
+      Height = 16
+      Top = 12
+      Width = 36
+      Caption = 'Talent'
+    end
+    object cbTalent: TComboBox
+      Left = 92
+      Height = 28
+      Top = 8
+      Width = 332
+      TabOrder = 0
+    end
+    object lblRoll1: TLabel
+      Left = 8
+      Height = 16
+      Top = 54
+      Width = 80
+      Caption = 'Attribut 1'
+    end
+    object cbRoll1: TComboBox
+      Left = 92
+      Height = 28
+      Top = 48
+      Width = 240
+      TabOrder = 1
+    end
+    object edRoll1: TEdit
+      Left = 340
+      Height = 28
+      Top = 48
+      Width = 84
+      TabOrder = 21
+    end
+    object lblRoll2: TLabel
+      Left = 8
+      Height = 16
+      Top = 88
+      Width = 80
+      Caption = 'Attribut 2'
+    end
+    object cbRoll2: TComboBox
+      Left = 92
+      Height = 28
+      Top = 82
+      Width = 240
+      TabOrder = 2
+    end
+    object edRoll2: TEdit
+      Left = 340
+      Height = 28
+      Top = 82
+      Width = 84
+      TabOrder = 22
+    end
+    object lblRoll3: TLabel
+      Left = 8
+      Height = 16
+      Top = 122
+      Width = 80
+      Caption = 'Attribut 3'
+    end
+    object cbRoll3: TComboBox
+      Left = 92
+      Height = 28
+      Top = 116
+      Width = 240
+      TabOrder = 3
+    end
+    object edRoll3: TEdit
+      Left = 340
+      Height = 28
+      Top = 116
+      Width = 84
+      TabOrder = 23
+    end
+    object lblRoll4: TLabel
+      Left = 8
+      Height = 16
+      Top = 156
+      Width = 80
+      Caption = 'Attribut 4'
+    end
+    object cbRoll4: TComboBox
+      Left = 92
+      Height = 28
+      Top = 150
+      Width = 240
+      TabOrder = 4
+    end
+    object edRoll4: TEdit
+      Left = 340
+      Height = 28
+      Top = 150
+      Width = 84
+      TabOrder = 24
+    end
+    object lblRoll5: TLabel
+      Left = 8
+      Height = 16
+      Top = 190
+      Width = 80
+      Caption = 'Attribut 5'
+    end
+    object cbRoll5: TComboBox
+      Left = 92
+      Height = 28
+      Top = 184
+      Width = 240
+      TabOrder = 5
+    end
+    object edRoll5: TEdit
+      Left = 340
+      Height = 28
+      Top = 184
+      Width = 84
+      TabOrder = 25
+    end
+    object lblRoll6: TLabel
+      Left = 8
+      Height = 16
+      Top = 224
+      Width = 80
+      Caption = 'Attribut 6'
+    end
+    object cbRoll6: TComboBox
+      Left = 92
+      Height = 28
+      Top = 218
+      Width = 240
+      TabOrder = 6
+    end
+    object edRoll6: TEdit
+      Left = 340
+      Height = 28
+      Top = 218
+      Width = 84
+      TabOrder = 26
+    end
+    object lblRoll7: TLabel
+      Left = 8
+      Height = 16
+      Top = 258
+      Width = 80
+      Caption = 'Attribut 7'
+    end
+    object cbRoll7: TComboBox
+      Left = 92
+      Height = 28
+      Top = 252
+      Width = 240
+      TabOrder = 7
+    end
+    object edRoll7: TEdit
+      Left = 340
+      Height = 28
+      Top = 252
+      Width = 84
+      TabOrder = 27
+    end
+    object lblRoll8: TLabel
+      Left = 8
+      Height = 16
+      Top = 292
+      Width = 80
+      Caption = 'Attribut 8'
+    end
+    object cbRoll8: TComboBox
+      Left = 92
+      Height = 28
+      Top = 286
+      Width = 240
+      TabOrder = 8
+    end
+    object edRoll8: TEdit
+      Left = 340
+      Height = 28
+      Top = 286
+      Width = 84
+      TabOrder = 28
+    end
+    object lblRoll9: TLabel
+      Left = 8
+      Height = 16
+      Top = 326
+      Width = 80
+      Caption = 'Attribut 9'
+    end
+    object cbRoll9: TComboBox
+      Left = 92
+      Height = 28
+      Top = 320
+      Width = 240
+      TabOrder = 9
+    end
+    object edRoll9: TEdit
+      Left = 340
+      Height = 28
+      Top = 320
+      Width = 84
+      TabOrder = 29
+    end
+  end
+  object lbItems: TListBox
+    Left = 0
+    Height = 524
+    Top = 48
+    Width = 460
+    Align = alClient
+    OnClick = lbItemsClick
+    TabOrder = 3
+  end
+end

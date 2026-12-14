@@ -10,6 +10,7 @@ bin/
 *.dbg
 *.lps
 *.bak
+backup/
 *.dbginfo
 
 # Base locale et configuration (mot de passe)
