@@ -90,7 +90,7 @@ object frmItemEdit: TfrmItemEdit
       Width = 100
       Caption = 'Enregistrer'
       Default = True
-      ModalResult = mrOk
+      ModalResult = 1
       TabOrder = 3
     end
     object btnCancel: TButton
@@ -100,7 +100,7 @@ object frmItemEdit: TfrmItemEdit
       Width = 100
       Cancel = True
       Caption = 'Annuler'
-      ModalResult = mrCancel
+      ModalResult = 2
       TabOrder = 4
     end
   end

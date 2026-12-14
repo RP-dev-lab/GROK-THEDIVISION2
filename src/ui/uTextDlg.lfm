@@ -36,7 +36,7 @@ object frmText: TfrmText
       Width = 96
       Anchors = [akTop, akRight]
       Caption = 'Fermer'
-      ModalResult = mrClose
+      ModalResult = 11
       OnClick = btnCloseClick
       TabOrder = 0
     end

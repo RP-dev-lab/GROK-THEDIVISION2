@@ -98,7 +98,7 @@ object frmWizard: TfrmWizard
     Top = 340
     Width = 210
     Caption = 'Créer la base et importer'
-    ModalResult = mrYes
+    ModalResult = 6
     TabOrder = 5
   end
   object btnExisting: TButton
@@ -107,7 +107,7 @@ object frmWizard: TfrmWizard
     Top = 340
     Width = 210
     Caption = 'Utiliser une base existante'
-    ModalResult = mrOk
+    ModalResult = 1
     TabOrder = 6
   end
   object btnCancel: TButton
@@ -117,7 +117,7 @@ object frmWizard: TfrmWizard
     Width = 108
     Cancel = True
     Caption = 'Annuler'
-    ModalResult = mrCancel
+    ModalResult = 2
     TabOrder = 7
   end
 end
