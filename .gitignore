@@ -1,0 +1,24 @@
+# Compilation Lazarus / FPC
+lib/
+bin/
+*.ppu
+*.o
+*.or
+*.a
+*.exe
+*.compiled
+*.dbg
+*.lps
+*.bak
+backup/
+*.dbginfo
+
+# Base locale et configuration (mot de passe)
+division2.ini
+*.fdb
+*.fbk
+*.log
+
+# Sauvegardes et exports de test
+/backup/
+/export/

@@ -1,0 +1,44 @@
+object frmText: TfrmText
+  Left = 280
+  Height = 480
+  Top = 120
+  Width = 640
+  BorderIcons = [biSystemMenu, biMaximize]
+  Caption = 'Message'
+  ClientHeight = 480
+  ClientWidth = 640
+  Position = poScreenCenter
+  LCLVersion = '3.0.0.0'
+  object memText: TMemo
+    Left = 0
+    Height = 432
+    Top = 0
+    Width = 640
+    Align = alClient
+    ReadOnly = True
+    ScrollBars = ssVertical
+    TabOrder = 0
+  end
+  object pnlBottom: TPanel
+    Left = 0
+    Height = 48
+    Top = 432
+    Width = 640
+    Align = alBottom
+    BevelOuter = bvNone
+    ClientHeight = 48
+    ClientWidth = 640
+    TabOrder = 1
+    object btnClose: TButton
+      Left = 528
+      Height = 28
+      Top = 10
+      Width = 96
+      Anchors = [akTop, akRight]
+      Caption = 'Fermer'
+      ModalResult = 11
+      OnClick = btnCloseClick
+      TabOrder = 0
+    end
+  end
+end

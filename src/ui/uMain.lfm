@@ -1,0 +1,501 @@
+object frmMain: TfrmMain
+  Left = 160
+  Height = 760
+  Top = 60
+  Width = 1100
+  Caption = 'Division 2 — gestionnaire d''équipement'
+  ClientHeight = 760
+  ClientWidth = 1100
+  Menu = MainMenu1
+  Position = poScreenCenter
+  OnCreate = FormCreate
+  OnDestroy = FormDestroy
+  LCLVersion = '3.0.0.0'
+  object Pages: TPageControl
+    Left = 0
+    Height = 736
+    Top = 0
+    Width = 1100
+    ActivePage = tsHome
+    Align = alClient
+    TabOrder = 0
+    object tsHome: TTabSheet
+      Caption = 'Accueil'
+      ClientHeight = 708
+      ClientWidth = 1092
+      object HomeInfo: TMemo
+        Left = 0
+        Height = 708
+        Top = 0
+        Width = 1092
+        Align = alClient
+        ReadOnly = True
+        ScrollBars = ssVertical
+        TabOrder = 0
+      end
+    end
+    object tsInv: TTabSheet
+      Caption = 'Inventaire'
+      ClientHeight = 708
+      ClientWidth = 1092
+      object pnlInv: TPanel
+        Left = 0
+        Height = 76
+        Top = 0
+        Width = 1092
+        Align = alTop
+        BevelOuter = bvNone
+        ClientHeight = 76
+        ClientWidth = 1092
+        TabOrder = 0
+        object InvSearch: TEdit
+          Left = 12
+          Height = 28
+          Top = 8
+          Width = 240
+          OnChange = InvSearchChange
+          TabOrder = 0
+        end
+        object btnInvAdd: TButton
+          Left = 264
+          Height = 28
+          Top = 8
+          Width = 130
+          Caption = 'Ajouter'
+          OnClick = InvAdd
+          TabOrder = 1
+        end
+        object btnInvEdit: TButton
+          Left = 402
+          Height = 28
+          Top = 8
+          Width = 130
+          Caption = 'Modifier'
+          OnClick = InvEdit
+          TabOrder = 2
+        end
+        object btnInvDelete: TButton
+          Left = 540
+          Height = 28
+          Top = 8
+          Width = 130
+          Caption = 'Supprimer'
+          OnClick = InvDelete
+          TabOrder = 3
+        end
+        object btnInvFav: TButton
+          Left = 678
+          Height = 28
+          Top = 8
+          Width = 130
+          Caption = 'Favori'
+          OnClick = InvFav
+          TabOrder = 4
+        end
+        object btnDuplicates: TButton
+          Left = 264
+          Height = 28
+          Top = 42
+          Width = 130
+          Caption = 'Doublons'
+          OnClick = DuplicatesClick
+          TabOrder = 5
+        end
+        object btnRecal: TButton
+          Left = 402
+          Height = 28
+          Top = 42
+          Width = 130
+          Caption = 'Recalibrage'
+          OnClick = RecalClick
+          TabOrder = 6
+        end
+        object btnExport: TButton
+          Left = 540
+          Height = 28
+          Top = 42
+          Width = 130
+          Caption = 'Exporter JSON'
+          OnClick = ExportJsonClick
+          TabOrder = 7
+        end
+        object btnImport: TButton
+          Left = 678
+          Height = 28
+          Top = 42
+          Width = 130
+          Caption = 'Importer JSON'
+          OnClick = ImportJsonClick
+          TabOrder = 8
+        end
+      end
+      object InvGrid: TStringGrid
+        Left = 0
+        Height = 632
+        Top = 76
+        Width = 1092
+        Align = alClient
+        ColCount = 6
+        DefaultColWidth = 150
+        FixedRows = 1
+        Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect, goThumbTracking]
+        RowCount = 2
+        TabOrder = 1
+        OnDblClick = InvEdit
+      end
+    end
+    object tsRef: TTabSheet
+      Caption = 'Référence'
+      ClientHeight = 708
+      ClientWidth = 1092
+      object pnlRef: TPanel
+        Left = 0
+        Height = 708
+        Top = 0
+        Width = 620
+        Align = alLeft
+        BevelOuter = bvNone
+        ClientHeight = 708
+        ClientWidth = 620
+        TabOrder = 0
+        object pnlRefTop: TPanel
+          Left = 0
+          Height = 44
+          Top = 0
+          Width = 620
+          Align = alTop
+          BevelOuter = bvNone
+          ClientHeight = 44
+          ClientWidth = 620
+          TabOrder = 0
+          object RefKind: TComboBox
+            Left = 8
+            Height = 28
+            Top = 8
+            Width = 180
+            Items.Strings = (
+              'Armes'
+              'Équipement'
+              'Talents'
+              'Marques'
+              'Ensembles'
+              'Compétences'
+            )
+            ItemIndex = 0
+            OnChange = RefSearchChange
+            Style = csDropDownList
+            TabOrder = 0
+          end
+          object RefSearch: TEdit
+            Left = 200
+            Height = 28
+            Top = 8
+            Width = 240
+            OnChange = RefSearchChange
+            TabOrder = 1
+          end
+        end
+        object RefGrid: TStringGrid
+          Left = 0
+          Height = 664
+          Top = 44
+          Width = 620
+          Align = alClient
+          ColCount = 3
+          DefaultColWidth = 180
+          FixedRows = 1
+          Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect, goThumbTracking]
+          RowCount = 2
+          TabOrder = 1
+          OnClick = RefSelect
+        end
+      end
+      object RefMemo: TMemo
+        Left = 620
+        Height = 708
+        Top = 0
+        Width = 472
+        Align = alClient
+        ReadOnly = True
+        ScrollBars = ssVertical
+        TabOrder = 1
+      end
+    end
+    object tsGen: TTabSheet
+      Caption = 'Générateur'
+      ClientHeight = 708
+      ClientWidth = 1092
+      object pnlGen: TPanel
+        Left = 0
+        Height = 108
+        Top = 0
+        Width = 1092
+        Align = alTop
+        BevelOuter = bvNone
+        ClientHeight = 108
+        ClientWidth = 1092
+        TabOrder = 0
+        object GenObjective: TComboBox
+          Left = 8
+          Height = 28
+          Top = 8
+          Width = 160
+          Items.Strings = (
+            'DPS (rouge)'
+            'Tank (bleu)'
+            'Compétence (jaune)'
+            'Hybride'
+          )
+          ItemIndex = 0
+          Style = csDropDownList
+          TabOrder = 0
+        end
+        object GenSource: TComboBox
+          Left = 176
+          Height = 28
+          Top = 8
+          Width = 200
+          Items.Strings = (
+            'Inventaire'
+            'Base complète (cible)'
+          )
+          ItemIndex = 0
+          Style = csDropDownList
+          TabOrder = 1
+        end
+        object GenSet: TComboBox
+          Left = 384
+          Height = 28
+          Top = 8
+          Width = 220
+          Style = csDropDownList
+          TabOrder = 2
+        end
+        object GenBrand: TComboBox
+          Left = 612
+          Height = 28
+          Top = 8
+          Width = 220
+          Style = csDropDownList
+          TabOrder = 3
+        end
+        object GenWatch: TCheckBox
+          Left = 8
+          Height = 22
+          Top = 44
+          Width = 120
+          Caption = 'Montre SHD'
+          Checked = True
+          State = cbChecked
+          TabOrder = 4
+        end
+        object GenGroup: TCheckBox
+          Left = 140
+          Height = 22
+          Top = 44
+          Width = 110
+          Caption = 'En groupe'
+          TabOrder = 5
+        end
+        object GenMods: TCheckBox
+          Left = 260
+          Height = 22
+          Top = 44
+          Width = 180
+          Caption = 'Meilleurs mods d''arme'
+          TabOrder = 6
+        end
+        object GenExGear: TCheckBox
+          Left = 460
+          Height = 22
+          Top = 44
+          Width = 140
+          Caption = 'Exotique armure'
+          TabOrder = 7
+        end
+        object GenExWeap: TCheckBox
+          Left = 620
+          Height = 22
+          Top = 44
+          Width = 140
+          Caption = 'Exotique arme'
+          TabOrder = 8
+        end
+        object btnGenerate: TButton
+          Left = 8
+          Height = 28
+          Top = 72
+          Width = 140
+          Caption = 'Générer'
+          OnClick = GenerateClick
+          TabOrder = 9
+        end
+        object btnSaveBuild: TButton
+          Left = 156
+          Height = 28
+          Top = 72
+          Width = 140
+          Caption = 'Enregistrer'
+          OnClick = SaveResultClick
+          TabOrder = 10
+        end
+      end
+      object pnlGenList: TPanel
+        Left = 0
+        Height = 600
+        Top = 108
+        Width = 300
+        Align = alLeft
+        BevelOuter = bvNone
+        ClientHeight = 600
+        ClientWidth = 300
+        TabOrder = 1
+        object GenList: TListBox
+          Left = 0
+          Height = 600
+          Top = 0
+          Width = 300
+          Align = alClient
+          OnClick = GenListClick
+          TabOrder = 0
+        end
+      end
+      object GenMemo: TMemo
+        Left = 300
+        Height = 600
+        Top = 108
+        Width = 792
+        Align = alClient
+        ReadOnly = True
+        ScrollBars = ssVertical
+        TabOrder = 2
+      end
+    end
+    object tsSaved: TTabSheet
+      Caption = 'Builds'
+      ClientHeight = 708
+      ClientWidth = 1092
+      object SavedGrid: TStringGrid
+        Left = 0
+        Height = 708
+        Top = 0
+        Width = 1092
+        Align = alClient
+        ColCount = 4
+        DefaultColWidth = 180
+        FixedRows = 1
+        Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect, goThumbTracking]
+        RowCount = 2
+        TabOrder = 0
+      end
+    end
+    object tsCompare: TTabSheet
+      Caption = 'Comparaison'
+      ClientHeight = 708
+      ClientWidth = 1092
+      object pnlCompare: TPanel
+        Left = 0
+        Height = 48
+        Top = 0
+        Width = 1092
+        Align = alTop
+        BevelOuter = bvNone
+        ClientHeight = 48
+        ClientWidth = 1092
+        TabOrder = 0
+        object CmpA: TComboBox
+          Left = 8
+          Height = 28
+          Top = 10
+          Width = 280
+          Style = csDropDownList
+          TabOrder = 0
+        end
+        object CmpB: TComboBox
+          Left = 300
+          Height = 28
+          Top = 10
+          Width = 280
+          Style = csDropDownList
+          TabOrder = 1
+        end
+        object btnCompare: TButton
+          Left = 592
+          Height = 28
+          Top = 10
+          Width = 140
+          Caption = 'Comparer'
+          OnClick = CompareClick
+          TabOrder = 2
+        end
+      end
+      object CmpMemo: TMemo
+        Left = 0
+        Height = 660
+        Top = 48
+        Width = 1092
+        Align = alClient
+        ReadOnly = True
+        ScrollBars = ssVertical
+        TabOrder = 1
+      end
+    end
+  end
+  object Status: TStatusBar
+    Left = 0
+    Height = 24
+    Top = 736
+    Width = 1100
+    SimplePanel = True
+  end
+  object MainMenu1: TMainMenu
+    object miFile: TMenuItem
+      Caption = 'Fichier'
+      object miConnect: TMenuItem
+        Caption = 'Connexion...'
+        OnClick = WizardClick
+      end
+      object miQuit: TMenuItem
+        Caption = 'Quitter'
+        OnClick = QuitClick
+      end
+    end
+    object miTools: TMenuItem
+      Caption = 'Outils'
+      object miBackup: TMenuItem
+        Caption = 'Sauvegarde Firebird...'
+        OnClick = BackupClick
+      end
+      object miReload: TMenuItem
+        Caption = 'Recharger la référence'
+        OnClick = ReloadRefClick
+      end
+      object miTheme: TMenuItem
+        Caption = 'Thème sombre'
+        OnClick = ToggleTheme
+      end
+      object miLang: TMenuItem
+        Caption = 'Langue des pièces'
+        object miLangFr: TMenuItem
+          Caption = 'Français'
+          RadioItem = True
+          GroupIndex = 1
+          OnClick = LangClick
+        end
+        object miLangEn: TMenuItem
+          Caption = 'English'
+          RadioItem = True
+          GroupIndex = 1
+          OnClick = LangClick
+        end
+      end
+    end
+    object miHelp: TMenuItem
+      Caption = 'Aide'
+      object miAbout: TMenuItem
+        Caption = 'À propos'
+        OnClick = AboutClick
+      end
+    end
+  end
+end
