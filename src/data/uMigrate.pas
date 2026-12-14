@@ -36,7 +36,7 @@ begin
     repeat
       Result.Add(Info.Name);
     until FindNext(Info) <> 0;
-    FindClose(Info);
+    SysUtils.FindClose(Info);
   end;
 end;
 
