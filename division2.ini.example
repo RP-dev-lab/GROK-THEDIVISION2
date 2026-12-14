@@ -1,0 +1,20 @@
+; Copiez ce fichier vers division2.ini (à côté de l'exécutable ou à la racine du dépôt).
+; Le mot de passe est stocké en clair : limitez les droits du fichier.
+
+[database]
+host=localhost
+port=3050
+database=C:\Firebird\data\division2.fdb
+user=SYSDBA
+password=masterkey
+charset=UTF8
+page_size=16384
+
+[ui]
+theme=dark
+
+[paths]
+; Laisser vide pour détecter le dossier qui contient sql/migrations
+root=
+; Chemin de gbak.exe si il n'est pas dans le PATH
+gbak=

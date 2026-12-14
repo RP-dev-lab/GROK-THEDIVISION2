@@ -1,1 +1,105 @@
-# GROK-THEDIVISION2
+# Division 2 — gestionnaire d'équipement
+
+Application de bureau pour enregistrer l'équipement et les armes de **Tom Clancy's The Division 2**, consulter la base de référence du jeu et générer des builds à partir de ce que vous possédez.
+
+Ce n'est pas un outil officiel. Les noms, talents et valeurs appartiennent à Ubisoft et Massive Entertainment.
+
+## Prérequis
+
+- Windows 64 bits (cible prévue). Lazarus avec LCL, par exemple `C:\lazarus\`. Aucun paquet supplémentaire : SQLdb et `TIBConnection` sont livrés avec FPC.
+- Firebird SQL 5.0, serveur local. Le compte du service Firebird doit pouvoir créer le fichier `.fdb` à l'emplacement choisi.
+- Les chemins ne sont pas codés en dur. L'assistant et `division2.ini` indiquent l'hôte, le port, le fichier, l'utilisateur, le mot de passe et le jeu de caractères `UTF8`.
+
+## Créer la base
+
+1. Copiez `division2.ini.example` vers `division2.ini` à la racine du dépôt ou à côté de l'exécutable.
+2. Renseignez le fichier `.fdb` (un chemin que le service Firebird peut écrire) et le mot de passe SYSDBA. Sous Windows, le mot de passe initial est souvent dans `SYSDBA.password` du dossier d'installation, ou `masterkey` sur une vieille installation.
+3. Lancez l'application. L'assistant propose **Créer la base et importer** : cela exécute `CREATE DATABASE` puis `sql/migrations/001_schema.sql` et `002_reference.sql`.
+
+En ligne de commande, avec le binaire `dbtool` :
+
+```text
+dbtool --config=division2.ini --create --migrate
+dbtool --config=division2.ini --counts
+```
+
+`isql` peut aussi jouer les scripts une fois la base créée (`isql -ch UTF8 -i sql/migrations/001_schema.sql`). Validez la transaction entre le script de schéma et les insertions : Firebird n'accepte pas d'écrire dans une table créée dans la même transaction non validée. L'application le fait toute seule.
+
+Le mot de passe reste en clair dans le fichier ini. Restreignez les droits du fichier.
+
+## Ouvrir et compiler dans Lazarus
+
+1. Fichier → Ouvrir → `src/division2.lpi`.
+2. Le projet ne force pas l'OS. Sur votre Lazarus Windows, la cible par défaut est Win64 / widgetset win32.
+3. Compiler (Maj+F9). L'exécutable est écrit dans `bin/`.
+4. Les tests du moteur : ouvrez `src/tests/test_buildengine.lpi`, ou en console :
+
+```text
+fpc -Mobjfpc -Sc -Sh -Fusrc/domain -FUlib/test -FElib/test src/tests/test_buildengine.lpr
+lib/test/test_buildengine -a --format=plain
+```
+
+Aucun paquet OPM n'est requis.
+
+## Utilisation
+
+- **Inventaire** : chaque ligne est un exemplaire, avec ses rolls (cœur, attributs, mod, talent). Recherche, favori, quantité, export / import JSON.
+- **Référence** : armes, pièces, talents, marques, ensembles, compétences.
+- **Générateur** : objectif DPS, tank, skill ou hybride ; source inventaire ou base complète (builds cibles au roll maximum) ; contraintes d'ensemble, de marque, d'exotique ; montre SHD ; groupe. Le détail affiche les bonus actifs et le DPS soutenu estimé.
+- **Builds** et **Comparaison** : les builds enregistrés gardent une copie des pièces.
+- **Outils** : sauvegarde `gbak`, rechargement de la référence, thème sombre.
+
+Les doublons signalent un exemplaire de la même pièce dont chaque roll est inférieur ou égal à un autre. Le recalibrage propose de remplacer l'attribut le moins utile pour l'objectif DPS par un meilleur roll maximum. Les exotiques ne sont pas recalibrés.
+
+## Mettre à jour les données de jeu
+
+Les CSV sont dans `data/reference/` (copie du dépôt [div2hub/game-data](https://github.com/div2hub/game-data), commit `ad478ec`, 27 novembre 2026). Après une mise à jour des CSV :
+
+```text
+python3 tools/build_seed.py
+```
+
+Cela régénère `sql/migrations/002_reference.sql`. Dans l'application : Outils → Recharger la référence. L'inventaire et les builds enregistrés ne sont pas effacés. Un nouveau script numéroté `003_....sql` sera appliqué tout seul au démarrage s'il est ajouté dans `sql/migrations/`.
+
+## Sources et couverture
+
+| Élément | Contenu livré |
+| --- | --- |
+| Armes | 292 (toutes les familles : FA, fusil, précision, PM, mitrailleuse, pompe, pistolet), nommées et exotiques, dégâts, cadence, chargeur, rechargement, tête, emplacements de mods |
+| Équipement | 519 pièces, six emplacements |
+| Marques | 38, bonus 1/2/3 pièces chiffrés |
+| Ensembles | 30, bonus 2/3 pièces et talent à 4 pièces, talents de gilet et de sac |
+| Talents | 386 (arme et armure), texte anglais du jeu et résumé français du profil de calcul |
+| Attributs | plages niveau 40, y compris les valeurs fixes des nommés |
+| Mods | mods d'équipement et mods d'arme |
+| Compétences et spécialisations | liste et arbres (consultatifs) |
+| Saison | le snapshot inclut Y8S4 Spearfall (novembre 2026) : August, Forward Observer, Field General, etc. |
+
+La compilation des CSV est sous [CC BY 4.0](data/reference/LICENSE). Voir `data/reference/NOTICE.md`. [SHD.gg](https://shd.gg/d2) a servi à vérifier la forme du catalogue (marques, ensembles, exotiques), pas à copier le site.
+
+`known_gaps.csv` de cette copie ne contient aucune ligne de donnée manquante. Ce n'est pas une garantie que chaque talent exotique récent est chiffré parfaitement dans le score : voir les limites.
+
+## Limites
+
+- Les mods de compétence (performance mods) ne sont pas dans la source. Les compétences sont listées, pas optimisées slot par slot.
+- Les arbres de spécialisation sont consultables. Seul le +1 palier du Technicien entre dans le calcul.
+- Les augmentations saisonnières sont en base, pas dans le score.
+- Les profils de talents sont des moyennes (temps d'activation supposé). Ils sont dans `tools/build_seed.py` et expliqués dans `docs/MOTEUR.md`.
+- Les descriptions longues des talents restent en anglais (texte du jeu). L'interface, les stats et les bonus structurés sont en français.
+- Le thème sombre est appliqué par couleurs LCL. Sous GTK il peut être partiel ; sous Windows il est plus complet.
+- La sauvegarde `gbak` demande que `gbak` soit dans le PATH ou renseigné dans `paths/gbak`.
+
+## Vérification
+
+Sur une machine Linux (Ubuntu 24.04) avec FPC 3.2.2, Lazarus 3.0 et Firebird 5.0.4 :
+
+- `lazbuild` compile `src/division2.lpi` (widgetset GTK2).
+- `dbtool` crée une base Firebird 5, applique les deux scripts et charge 519 pièces, 292 armes, 38 marques, 30 ensembles, 386 talents.
+- L'auto-contrôle du générateur sur la base complète renvoie un build (gilet Striker, sac NinjaBike, arme Fafnir dans l'essai DPS).
+- Les 15 tests FPCUnit du moteur passent (plafond de critique, bonus de marque, 4 pièces, NinjaBike, Core Exercise, plafond de palier, Glass Cannon, verrouillage, ensemble requis, un seul exotique, doublon, recalibrage, découpage SQL).
+
+Ce qui n'a pas été exécuté ici : l'interface Win64 native, le thème win32, et `gbak` côté Windows. Le code LCL n'appelle pas d'API Windows spécifique.
+
+## Licence
+
+Le code de l'application est fourni pour votre usage dans ce dépôt. Les données de référence restent sous CC BY 4.0 pour la compilation, et le jeu reste la propriété d'Ubisoft / Massive.
