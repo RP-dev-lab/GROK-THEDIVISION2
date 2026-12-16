@@ -42,6 +42,9 @@ type
     procedure AlternativesListOtherPieces;
     procedure SetPieceCountIsHonoured;
     procedure ProfileRoundTrips;
+    procedure GearAffinityFollowsBrandBonus;
+    procedure WeaponFollowsClassBrand;
+    procedure ResultsSpanWeaponClasses;
   end;
 
 implementation
@@ -1171,6 +1174,109 @@ begin
   AssertEquals('weapon:b', Loaded.ExcludedRefs[1]);
   AssertEquals(10, Count);
   AssertTrue(FromReference);
+end;
+
+procedure TEngineTests.GearAffinityFollowsBrandBonus;
+var
+  Cat: TCatalog;
+  L: TLoadout;
+  I: Integer;
+begin
+  Cat := TinyCatalog;
+  try
+    L := EmptyLoadout;
+    for I := 0 to 5 do
+    begin
+      L.Slots[I] := Gear('g' + IntToStr(I), GEAR_SLOT_IDS[I], 'brand:grupo', '', '', I + 1, False);
+      L.Filled[I] := True;
+    end;
+    AssertEquals('aucune classe', '', GearWeaponAffinity(L, Cat));
+    for I := 0 to 2 do
+      L.Slots[I].BrandId := 'brand:fenris';
+    AssertEquals('3 pièces Fenris', 'assault-rifle', GearWeaponAffinity(L, Cat));
+    L.Slots[0].BrandId := 'brand:grupo';
+    AssertEquals('bonus Fenris inactif', '', GearWeaponAffinity(L, Cat));
+    AddRoll(L.Slots[4], 'minor', 'smg-damage', 2, 10, True);
+    AssertEquals('attribut de classe', 'smg', GearWeaponAffinity(L, Cat));
+  finally
+    Cat.Free;
+  end;
+end;
+
+{ Une arme brute bien plus forte ne doit pas remplacer le fusil d'assaut que
+  réclament trois pièces Fenris. }
+procedure TEngineTests.WeaponFollowsClassBrand;
+var
+  Cat: TCatalog;
+  Req: TBuildRequest;
+  Found: TOptResultArray;
+  Pool: TItemArray;
+  I, Checked: Integer;
+  It: TItem;
+
+  procedure Push(const X: TItem);
+  begin
+    SetLength(Pool, Length(Pool) + 1);
+    Pool[High(Pool)] := X;
+  end;
+
+begin
+  Cat := TinyCatalog;
+  try
+    SetLength(Pool, 0);
+    for I := 0 to 5 do
+    begin
+      It := Gear('fen' + IntToStr(I), GEAR_SLOT_IDS[I], 'brand:fenris', '', '', 10 + I, False);
+      AddRoll(It, 'core', 'weapon-damage', 1, 15, True);
+      Push(It);
+    end;
+    It := Weapon('AR', 'assault-rifle', 30, 20000, 600, 30, 2, 40);
+    Push(It);
+    It := Weapon('Sniper', 'marksman-rifle', 31, 300000, 50, 5, 3, 100);
+    It.IsExotic := True;
+    Push(It);
+    Req := DefaultRequest;
+    Req.UseWatch := False;
+    Found := Optimize(Cat, Pool, Req, 3, nil);
+    AssertTrue(Length(Found) > 0);
+    Checked := 0;
+    for I := 0 to High(Found) do
+      if PieceCount(Found[I].Loadout, 'brand:fenris', False) >= 3 then
+      begin
+        Inc(Checked);
+        AssertEquals('arme principale', 'assault-rifle', Found[I].Loadout.Primary.WeaponClass);
+      end;
+    AssertTrue('au moins un build Fenris', Checked > 0);
+  finally
+    Cat.Free;
+  end;
+end;
+
+procedure TEngineTests.ResultsSpanWeaponClasses;
+var
+  Cat: TCatalog;
+  Req: TBuildRequest;
+  Found: TOptResultArray;
+  I: Integer;
+  Classes: string;
+begin
+  Cat := TinyCatalog;
+  try
+    Req := DefaultRequest;
+    Found := Optimize(Cat, RichPool, Req, 5, nil);
+    AssertTrue(Length(Found) > 1);
+    Classes := '|';
+    for I := 0 to High(Found) do
+    begin
+      if I > 0 then
+        AssertTrue('triés par score', Found[I].Score.Total <= Found[I - 1].Score.Total + 0.0001);
+      if Pos('|' + Found[I].Loadout.Primary.WeaponClass + '|', Classes) = 0 then
+        Classes := Classes + Found[I].Loadout.Primary.WeaponClass + '|';
+    end;
+    AssertTrue('plusieurs classes : ' + Classes, Length(Classes.Split(['|'], TStringSplitOptions.ExcludeEmpty)) >= 2);
+  finally
+    Cat.Free;
+  end;
 end;
 
 initialization

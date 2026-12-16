@@ -31,6 +31,9 @@ type
 function Optimize(Cat: TCatalog; const Pool: array of TItem; const ReqIn: TBuildRequest;
   MaxResults: Integer; Progress: TOptProgress): TOptResultArray;
 function LoadoutRespects(const L: TLoadout; const Req: TBuildRequest): Boolean;
+{ Classe d'arme vers laquelle l'armure pousse : bonus de marque, attributs et
+  talents propres à une classe. Vide si l'armure ne favorise aucune classe. }
+function GearWeaponAffinity(const L: TLoadout; Cat: TCatalog): string;
 { Meilleurs remplacements possibles à une position (0 à 5 = armure, 6 à 8 = armes). }
 function FindAlternatives(Cat: TCatalog; const Pool: array of TItem; const ReqIn: TBuildRequest;
   const L: TLoadout; Position, Count: Integer): TAlternativeArray;
@@ -39,6 +42,86 @@ implementation
 
 uses
   Math, uSynergy, uTuning, uTargetPool;
+
+function ClassOfDamageStat(const StatId: string): string;
+begin
+  if StatId = 'assault-rifle-damage' then Exit('assault-rifle');
+  if StatId = 'lmg-damage' then Exit('lmg');
+  if StatId = 'smg-damage' then Exit('smg');
+  if StatId = 'rifle-damage' then Exit('rifle');
+  if StatId = 'marksman-rifle-damage' then Exit('marksman-rifle');
+  if StatId = 'shotgun-damage' then Exit('shotgun');
+  Result := '';
+end;
+
+function GearWeaponAffinity(const L: TLoadout; Cat: TCatalog): string;
+const
+  CLASSES: array[0..5] of string = ('assault-rifle', 'lmg', 'smg', 'rifle',
+    'marksman-rifle', 'shotgun');
+  TALENT_WEIGHT = 15;   { un talent lié à une classe pèse comme un bonus de marque }
+var
+  Weight: array[0..5] of Double;
+  Seen: string;
+  I, R, P, Count: Integer;
+  Bag: TBonusBag;
+  Info: TGearSetInfo;
+  Best: Double;
+
+  procedure Add(const Cls: string; Amount: Double);
+  var
+    K: Integer;
+  begin
+    for K := 0 to High(CLASSES) do
+      if CLASSES[K] = Cls then
+        Weight[K] := Weight[K] + Amount;
+  end;
+
+begin
+  Result := '';
+  for I := 0 to High(Weight) do
+    Weight[I] := 0;
+  Seen := '|';
+  for I := 0 to 5 do
+  begin
+    if not L.Filled[I] then
+      Continue;
+    for R := 0 to High(L.Slots[I].Rolls) do
+      Add(ClassOfDamageStat(L.Slots[I].Rolls[R].StatId), L.Slots[I].Rolls[R].Value);
+    Add(RequiredWeaponClass(L.Slots[I].Talent), TALENT_WEIGHT);
+    { bonus de marque ou d'ensemble, une fois par groupe }
+    if (L.Slots[I].SetId <> '') and (Pos('|S' + L.Slots[I].SetId + '|', Seen) = 0) then
+    begin
+      Seen := Seen + 'S' + L.Slots[I].SetId + '|';
+      Count := PieceCount(L, L.Slots[I].SetId, True);
+      Bag := Cat.BonusesOf('gearset', L.Slots[I].SetId);
+      if Bag <> nil then
+        for P := 0 to High(Bag.Items) do
+          if Count >= Bag.Items[P].Pieces then
+            Add(ClassOfDamageStat(Bag.Items[P].StatId), Bag.Items[P].Amount);
+      Info := Cat.SetById(L.Slots[I].SetId);
+      if Count >= 4 then
+        Add(RequiredWeaponClass(Info.Talent4), TALENT_WEIGHT);
+    end
+    else if (L.Slots[I].SetId = '') and (L.Slots[I].BrandId <> '') and
+       (Pos('|B' + L.Slots[I].BrandId + '|', Seen) = 0) then
+    begin
+      Seen := Seen + 'B' + L.Slots[I].BrandId + '|';
+      Count := PieceCount(L, L.Slots[I].BrandId, False);
+      Bag := Cat.BonusesOf('brand', L.Slots[I].BrandId);
+      if Bag <> nil then
+        for P := 0 to High(Bag.Items) do
+          if Count >= Bag.Items[P].Pieces then
+            Add(ClassOfDamageStat(Bag.Items[P].StatId), Bag.Items[P].Amount);
+    end;
+  end;
+  Best := 0;
+  for I := 0 to High(CLASSES) do
+    if Weight[I] > Best + 0.0001 then
+    begin
+      Best := Weight[I];
+      Result := CLASSES[I];
+    end;
+end;
 
 function UidUses(const L: TLoadout; Uid: Integer): Integer;
 var
@@ -871,6 +954,10 @@ var
     L := P.L;
     L.Specialization := Req.Specialization;
     ColourCores(Cat, Req, L);
+    { L'arme suit l'armure : une marque ou un talent de fusil d'assaut appelle
+      un fusil d'assaut, pas la meilleure arme brute. }
+    if (Cls = '') and (Req.WeaponClass[0] = '') and (Req.LockedWeaponRef[0] = '') then
+      Cls := GearWeaponAffinity(L, Cat);
     AttachWeapons(L, Cls);
     if L.HasPrimary then
     begin
@@ -925,12 +1012,25 @@ var
       Inc(Result);
   end;
 
-  { Du meilleur au moins bon, en sautant les quasi-doublons. }
+  { Du meilleur au moins bon, en sautant les quasi-doublons. Le meilleur build
+    de chaque classe d'arme principale passe d'abord, pour ne pas proposer cinq
+    variantes autour de la même arme. }
   procedure SelectResults(var Chosen: TOptResultArray);
   var
-    I, J, N, MinDiff: Integer;
+    I, J, N, MinDiff, Pass: Integer;
     Tmp: TOptResult;
     Distinct: Boolean;
+    Taken: array of Boolean;
+    Classes: string;
+
+    function ClassKey(const L: TLoadout): string;
+    begin
+      if L.HasPrimary then
+        Result := '|' + L.Primary.WeaponClass + '|'
+      else
+        Result := '|-|';
+    end;
+
   begin
     for I := 0 to FinalN - 2 do
       for J := I + 1 to FinalN - 1 do
@@ -943,21 +1043,41 @@ var
     MinDiff := Max(1, Req.MinDifference);
     N := 0;
     SetLength(Chosen, MaxResults);
+    SetLength(Taken, FinalN);
     for I := 0 to FinalN - 1 do
-    begin
-      if N >= MaxResults then
-        Break;
-      Distinct := True;
-      for J := 0 to N - 1 do
-        if Difference(Chosen[J].Loadout, Finals[I].Loadout) < MinDiff then
-          Distinct := False;
-      if Distinct then
+      Taken[I] := False;
+    Classes := '';
+    for Pass := 0 to 1 do
+      for I := 0 to FinalN - 1 do
       begin
-        Chosen[N] := Finals[I];
-        Inc(N);
+        if N >= MaxResults then
+          Break;
+        if Taken[I] then
+          Continue;
+        if (Pass = 0) and (Pos(ClassKey(Finals[I].Loadout), Classes) > 0) then
+          Continue;
+        Distinct := True;
+        for J := 0 to N - 1 do
+          if Difference(Chosen[J].Loadout, Finals[I].Loadout) < MinDiff then
+            Distinct := False;
+        if Distinct then
+        begin
+          Chosen[N] := Finals[I];
+          Taken[I] := True;
+          Classes := Classes + ClassKey(Finals[I].Loadout);
+          Inc(N);
+        end;
       end;
-    end;
     SetLength(Chosen, N);
+    { remis dans l'ordre du score }
+    for I := 0 to N - 2 do
+      for J := I + 1 to N - 1 do
+        if Chosen[J].Score.Total > Chosen[I].Score.Total then
+        begin
+          Tmp := Chosen[I];
+          Chosen[I] := Chosen[J];
+          Chosen[J] := Tmp;
+        end;
   end;
 
 begin

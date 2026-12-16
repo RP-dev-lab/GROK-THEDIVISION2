@@ -1,5 +1,13 @@
 # Journal des versions
 
+## En cours — armes cohérentes avec l'armure
+
+- L'arme principale suit l'armure : un bonus de marque ou d'ensemble, un attribut ou
+  un talent propre à une classe d'arme (ex. Fenris pour les fusils d'assaut) impose
+  cette classe, au lieu de la meilleure arme brute (souvent le Nemesis).
+- Les résultats proposent d'abord le meilleur build de chaque classe d'arme, puis
+  complètent par score : plus de cinq variantes autour de la même arme.
+
 ## En cours — noms français et builds méta
 
 ### Noms français
