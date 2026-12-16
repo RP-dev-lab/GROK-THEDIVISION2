@@ -12,6 +12,10 @@ uses
 
 function RollWorth(const Req: TBuildRequest; const StatId: string; MaxV: Double; IsPercent: Boolean): Double;
 function BuildTargetPool(Cat: TCatalog; const Req: TBuildRequest): TItemArray;
+{ Complète un build de référence (builds méta) : chaque pièce sans attributs
+  reçoit les meilleurs jets pour l'objectif, et le talent prévu si aucun n'est
+  imposé. Les pièces de l'inventaire (Uid > 0) ne sont pas touchées. }
+procedure FillTargetRolls(var L: TLoadout; Cat: TCatalog; const Req: TBuildRequest);
 
 implementation
 
@@ -197,6 +201,39 @@ begin
     Inc(N);
   end;
   SetLength(Result, N);
+end;
+
+procedure FillTargetRolls(var L: TLoadout; Cat: TCatalog; const Req: TBuildRequest);
+var
+  Local: TBuildRequest;
+  I: Integer;
+
+  procedure Fill(var It: TItem);
+  var
+    God: TItem;
+  begin
+    if (It.Uid > 0) or (Length(It.Rolls) > 0) or (It.RefId = '') then
+      Exit;
+    God := MakeGodRoll(It, Cat, Local, It.Uid);
+    It.Rolls := God.Rolls;
+    if It.Talent = '' then
+      It.Talent := God.Talent;
+  end;
+
+begin
+  if Cat = nil then
+    Exit;
+  Local := Req;
+  ApplyObjectivePreset(Local);
+  for I := 0 to 5 do
+    if L.Filled[I] then
+      Fill(L.Slots[I]);
+  if L.HasPrimary then
+    Fill(L.Primary);
+  if L.HasSecondary then
+    Fill(L.Secondary);
+  if L.HasSidearm then
+    Fill(L.Sidearm);
 end;
 
 end.

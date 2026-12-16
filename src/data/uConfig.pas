@@ -28,6 +28,7 @@ type
     function MigrationsDir: string;
     function ReferenceScript: string;
     function FrenchScript: string;
+    function MetaBuildsScript: string;
   end;
 
 function DetectDataRoot(const StartDir: string): string;
@@ -150,6 +151,12 @@ function TAppConfig.FrenchScript: string;
 begin
   Result := IncludeTrailingPathDelimiter(DataRoot) + 'sql' + PathDelim + 'seeds' +
     PathDelim + 'french_names.sql';
+end;
+
+function TAppConfig.MetaBuildsScript: string;
+begin
+  Result := IncludeTrailingPathDelimiter(DataRoot) + 'sql' + PathDelim + 'seeds' +
+    PathDelim + 'meta_builds.sql';
 end;
 
 end.

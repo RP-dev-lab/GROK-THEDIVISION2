@@ -30,6 +30,8 @@ procedure DeleteBuild(Session: TDbSession; BuildId: Integer);
 procedure LoadBuild(Session: TDbSession; Cat: TCatalog; BuildId: Integer;
   out L: TLoadout; out Sc: TScore; out Req: TBuildRequest; out BuildName, Summary: string);
 function ListBuilds(Session: TDbSession): TBuildList;
+{ Notes d'un build (source, saison, conseils) ; vide pour un build généré. }
+function BuildNotes(Session: TDbSession; BuildId: Integer): string;
 
 implementation
 
@@ -807,6 +809,28 @@ begin
     raise;
   end;
   Q.Free;
+end;
+
+function BuildNotes(Session: TDbSession; BuildId: Integer): string;
+var
+  Q: TSQLQuery;
+begin
+  Result := '';
+  Session.Start;
+  Q := TSQLQuery.Create(nil);
+  try
+    Q.DataBase := Session.Conn;
+    Q.Transaction := Session.Tran;
+    Q.SQL.Text := 'SELECT notes FROM saved_builds WHERE id = :id';
+    Q.ParamByName('id').AsInteger := BuildId;
+    Q.Open;
+    if not Q.Eof then
+      Result := FieldStr(Q, 'notes');
+    Q.Close;
+    Session.Commit;
+  finally
+    Q.Free;
+  end;
 end;
 
 function ListBuilds(Session: TDbSession): TBuildList;

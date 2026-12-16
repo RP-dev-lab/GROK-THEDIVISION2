@@ -1310,16 +1310,24 @@ var
   L: TLoadout;
   Sc: TScore;
   Req: TBuildRequest;
-  BuildName, Summary: string;
+  BuildName, Summary, Notes: string;
   Lines: TStringList;
 begin
   Id := SelectedBuildId;
   if (Id = 0) or (Cat = nil) then
     Exit;
   LoadBuild(Session, Cat, Id, L, Sc, Req, BuildName, Summary);
+  FillTargetRolls(L, Cat, Req);
   Sc := ScoreLoadout(L, Cat, Req);
+  Notes := BuildNotes(Session, Id);
   Lines := TStringList.Create;
   try
+    if Notes <> '' then
+    begin
+      Lines.Add(Notes);
+      Lines.Add('Attributs non précisés par la source : meilleurs jets pour l''objectif.');
+      Lines.Add('');
+    end;
     DescribeLoadout(Lines, L, Sc);
     ShowText(BuildName, Lines.Text);
   finally
@@ -1543,6 +1551,8 @@ begin
   IdB := PtrInt(CmpB.Items.Objects[CmpB.ItemIndex]);
   LoadBuild(Session, Cat, IdA, LA, SA, RA, NA, SumA);
   LoadBuild(Session, Cat, IdB, LB, SB, RB, NB, SumB);
+  FillTargetRolls(LA, Cat, RA);
+  FillTargetRolls(LB, Cat, RB);
   SA := ScoreLoadout(LA, Cat, RA);
   SB := ScoreLoadout(LB, Cat, RB);
   CmpMemo.Lines.Clear;
