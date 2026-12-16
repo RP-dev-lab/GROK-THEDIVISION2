@@ -5,7 +5,8 @@ unit uEngineTests;
 interface
 
 uses
-  fpcunit, testregistry, uModels, uCatalog, uScoring, uOptimizer, uAnalysis, uSqlScript;
+  fpcunit, testregistry, uModels, uCatalog, uScoring, uOptimizer, uAnalysis, uSqlScript,
+  uExchange, uConstraints, uTargetPool, uProfile, uSynergy;
 
 type
   TEngineTests = class(TTestCase)
@@ -25,6 +26,22 @@ type
     procedure DominanceDetectsWorseCopy;
     procedure RecalSuggestsHigherWeightStat;
     procedure SqlSplitterRespectsQuotes;
+    procedure NumbersAcceptDotAndComma;
+    procedure GearModRollCountsItsStat;
+    procedure JsonRoundTripKeepsDecimals;
+    procedure CsvRoundTripKeepsDecimals;
+    procedure OptimizerFindsRequiredExoticGear;
+    procedure SidearmIsChosenByScore;
+    procedure RifleTalentsNeedARifle;
+    procedure NeverMoreThanTwoExotics;
+    procedure ForbiddenExoticsAreAbsent;
+    procedure ExcludedAndLockedPiecesAreHonoured;
+    procedure WeaponClassIsHonoured;
+    procedure StatMinimumIsHonoured;
+    procedure TwoLockedExoticsAreExplained;
+    procedure AlternativesListOtherPieces;
+    procedure SetPieceCountIsHonoured;
+    procedure ProfileRoundTrips;
   end;
 
 implementation
@@ -694,6 +711,466 @@ begin
   finally
     Parts.Free;
   end;
+end;
+
+procedure TEngineTests.NumbersAcceptDotAndComma;
+var
+  V: Double;
+  Pct, HasValue: Boolean;
+  Saved: Char;
+  Mode, Ident, Excl: string;
+begin
+  Saved := DefaultFormatSettings.DecimalSeparator;
+  try
+    { Le réglage d'un Windows français, qui enregistrait 0 en version 1.0. }
+    DefaultFormatSettings.DecimalSeparator := ',';
+    AssertTrue(TryParseNumber('8.5%', V, Pct));
+    AssertEquals(8.5, V, 0.0001);
+    AssertTrue(Pct);
+    AssertTrue(TryParseNumber('8,5', V, Pct));
+    AssertEquals(8.5, V, 0.0001);
+    ParseSlotSpec('fixed:some-attribute:12.5%', Mode, Ident, HasValue, V, Pct, Excl);
+    AssertEquals('some-attribute', Ident);
+    AssertEquals(12.5, V, 0.0001);
+  finally
+    DefaultFormatSettings.DecimalSeparator := Saved;
+  end;
+end;
+
+function ModCatalog: TCatalog;
+var
+  M: TGearModInfo;
+begin
+  Result := TinyCatalog;
+  M := Default(TGearModInfo);
+  M.Id := 'critical-hit-chance-gear-mod';
+  M.StatId := 'critical-hit-chance';
+  M.RangeMax := 6;
+  M.IsPercent := True;
+  Result.AddGearMod(M);
+  Result.Seal;
+end;
+
+procedure TEngineTests.GearModRollCountsItsStat;
+var
+  Cat: TCatalog;
+  R: TRoll;
+begin
+  Cat := ModCatalog;
+  try
+    R := Default(TRoll);
+    R.SlotKind := 'mod';
+    R.AttributeId := 'critical-hit-chance-gear-mod';
+    Cat.ResolveRoll(R);
+    AssertEquals('critical-hit-chance', R.StatId);
+    AssertTrue(R.IsPercent);
+  finally
+    Cat.Free;
+  end;
+end;
+
+function DecimalItem: TItem;
+begin
+  Result := Gear('piece', 'mask', 'brand:grupo', '', '', 7, False);
+  AddRoll(Result, 'mod', 'critical-hit-chance-gear-mod', 1, 5.5, True);
+end;
+
+procedure TEngineTests.JsonRoundTripKeepsDecimals;
+var
+  Cat: TCatalog;
+  Back: TItemArray;
+begin
+  Cat := ModCatalog;
+  try
+    Cat.AddGear(Gear('piece', 'mask', 'brand:grupo', '', '', 0, False));
+    Cat.Seal;
+    Back := InventoryFromJson(InventoryToJson([DecimalItem]), Cat);
+    AssertEquals(1, Length(Back));
+    AssertEquals(5.5, Back[0].Rolls[0].Value, 0.0001);
+    AssertEquals('critical-hit-chance', Back[0].Rolls[0].StatId);
+  finally
+    Cat.Free;
+  end;
+end;
+
+procedure TEngineTests.CsvRoundTripKeepsDecimals;
+var
+  Cat: TCatalog;
+  Back: TItemArray;
+  Path: string;
+begin
+  Cat := ModCatalog;
+  Path := GetTempFileName;
+  try
+    InventoryToCsv([DecimalItem], Path);
+    Back := InventoryFromCsv(Path, Cat);
+    AssertEquals(1, Length(Back));
+    AssertEquals(5.5, Back[0].Rolls[0].Value, 0.0001);
+  finally
+    DeleteFile(Path);
+    Cat.Free;
+  end;
+end;
+
+procedure TEngineTests.OptimizerFindsRequiredExoticGear;
+var
+  Cat: TCatalog;
+  Pool: array of TItem;
+  Req: TBuildRequest;
+  Found: TOptResultArray;
+  I: Integer;
+begin
+  Cat := TinyCatalog;
+  try
+    SetLength(Pool, 13);
+    for I := 0 to 5 do
+    begin
+      Pool[I * 2] := Gear('good' + IntToStr(I), GEAR_SLOT_IDS[I], '', '', '', I * 2 + 1, False);
+      AddRoll(Pool[I * 2], 'core', 'weapon-damage', 1, 15, True);
+      Pool[I * 2 + 1] := Gear('weak' + IntToStr(I), GEAR_SLOT_IDS[I], '', '', '', I * 2 + 2, False);
+    end;
+    { L'exotique est la moins bonne pièce : seule la contrainte peut l'imposer. }
+    Pool[1] := Gear('exotic', 'mask', '', '', '', 2, True);
+    Pool[12] := Weapon('rifle', 'assault-rifle', 100, 40000, 600, 30, 2, 50);
+    Req := DefaultRequest;
+    Req.RequireExoticGear := True;
+    Found := Optimize(Cat, Pool, Req, 1, nil);
+    AssertEquals(1, Length(Found));
+    AssertEquals('exotic', Found[0].Loadout.Slots[GS_MASK].Name);
+  finally
+    Cat.Free;
+  end;
+end;
+
+procedure TEngineTests.SidearmIsChosenByScore;
+var
+  Cat: TCatalog;
+  Pool: array of TItem;
+  Req: TBuildRequest;
+  Found: TOptResultArray;
+begin
+  Cat := TinyCatalog;
+  try
+    SetLength(Pool, 4);
+    Pool[0] := Gear('mask', 'mask', '', '', '', 1, False);
+    Pool[1] := Weapon('rifle', 'assault-rifle', 2, 40000, 600, 30, 2, 50);
+    Pool[2] := Weapon('a-weak-pistol', 'pistol', 3, 1000, 200, 10, 2, 0);
+    Pool[2].SlotType := 'sidearm';
+    Pool[3] := Weapon('strong-pistol', 'pistol', 4, 90000, 300, 10, 2, 0);
+    Pool[3].SlotType := 'sidearm';
+    Req := DefaultRequest;
+    Found := Optimize(Cat, Pool, Req, 1, nil);
+    AssertEquals(1, Length(Found));
+    AssertEquals('strong-pistol', Found[0].Loadout.Sidearm.Name);
+  finally
+    Cat.Free;
+  end;
+end;
+
+{ Six pièces ordinaires, deux exotiques d'armure, deux armes normales et deux
+  exotiques, une arme de poing normale et une exotique. }
+function RichPool: TItemArray;
+var
+  I: Integer;
+
+  procedure Push(const It: TItem);
+  begin
+    SetLength(Result, Length(Result) + 1);
+    Result[High(Result)] := It;
+  end;
+
+  procedure PushGear(const Name, Slot, Brand, SetId, Talent: string; Uid: Integer;
+    Exotic: Boolean; const Core: string; Value: Double);
+  var
+    It: TItem;
+  begin
+    It := Gear(Name, Slot, Brand, SetId, Talent, Uid, Exotic);
+    AddRoll(It, 'core', Core, 1, Value, Core = 'weapon-damage');
+    Push(It);
+  end;
+
+  procedure PushWeapon(const Name, Cls, SlotType: string; Uid: Integer; Damage: Double;
+    Exotic: Boolean);
+  var
+    It: TItem;
+  begin
+    It := Weapon(Name, Cls, Uid, Damage, 600, 30, 2, 40);
+    It.SlotType := SlotType;
+    It.IsExotic := Exotic;
+    Push(It);
+  end;
+
+begin
+  SetLength(Result, 0);
+  for I := 0 to 5 do
+  begin
+    PushGear('n' + IntToStr(I), GEAR_SLOT_IDS[I], 'brand:grupo', '', '', 50 + I, False,
+      'weapon-damage', 15);
+    PushGear('blue' + IntToStr(I), GEAR_SLOT_IDS[I], '', '', '', 70 + I, False, 'armor', 170000);
+  end;
+  PushGear('exo-mask', 'mask', '', '', '', 1, True, 'weapon-damage', 40);
+  PushGear('exo-chest', 'chest', '', '', 'Glass Cannon', 2, True, 'weapon-damage', 40);
+  PushWeapon('AR', 'assault-rifle', 'main', 10, 20000, False);
+  PushWeapon('SMG', 'smg', 'main', 11, 19000, False);
+  PushWeapon('ExoA', 'lmg', 'main', 12, 40000, True);
+  PushWeapon('ExoB', 'rifle', 'main', 13, 39000, True);
+  PushWeapon('Pistol', 'pistol', 'sidearm', 14, 10000, False);
+  PushWeapon('ExoPistol', 'pistol', 'sidearm', 15, 30000, True);
+end;
+
+function CountExotics(const L: TLoadout): Integer;
+begin
+  Result := ExoticGearCount(L) + ExoticWeaponCount(L);
+end;
+
+procedure TEngineTests.RifleTalentsNeedARifle;
+var
+  Ctx: TSynergyContext;
+begin
+  Ctx := Default(TSynergyContext);
+  Ctx.Enabled := True;
+  Ctx.WeaponClass := 'smg';
+  AssertEquals(0.0, SynergyFactor('On Point', Ctx), 0.001);
+  AssertEquals(0.0, SynergyFactor('Headache', Ctx), 0.001);
+  Ctx.WeaponClass := 'rifle';
+  AssertEquals(1.0, SynergyFactor('On Point', Ctx), 0.001);
+  AssertEquals(0.0, SynergyFactor('Headache', Ctx), 0.001);
+  Ctx.Enabled := False;
+  AssertEquals(1.0, SynergyFactor('Headache', Ctx), 0.001);
+end;
+
+procedure TEngineTests.NeverMoreThanTwoExotics;
+var
+  Cat: TCatalog;
+  Req: TBuildRequest;
+  Found: TOptResultArray;
+  I: Integer;
+begin
+  Cat := TinyCatalog;
+  try
+    Req := DefaultRequest;
+    Req.UseWatch := False;
+    Req.RequireExoticGear := True;
+    Req.RequireExoticWeapon := True;
+    Found := Optimize(Cat, RichPool, Req, 10, nil);
+    AssertTrue(Length(Found) > 0);
+    for I := 0 to High(Found) do
+    begin
+      AssertEquals('un exotique d''armure', 1, ExoticGearCount(Found[I].Loadout));
+      AssertEquals('un exotique d''arme', 1, ExoticWeaponCount(Found[I].Loadout));
+      AssertTrue(CountExotics(Found[I].Loadout) <= MAX_EXOTICS);
+    end;
+  finally
+    Cat.Free;
+  end;
+end;
+
+procedure TEngineTests.ForbiddenExoticsAreAbsent;
+var
+  Cat: TCatalog;
+  Req: TBuildRequest;
+  Found: TOptResultArray;
+  I: Integer;
+begin
+  Cat := TinyCatalog;
+  try
+    Req := DefaultRequest;
+    Req.ForbidExoticGear := True;
+    Req.ForbidExoticWeapon := True;
+    Found := Optimize(Cat, RichPool, Req, 5, nil);
+    AssertTrue(Length(Found) > 0);
+    for I := 0 to High(Found) do
+      AssertEquals(0, CountExotics(Found[I].Loadout));
+  finally
+    Cat.Free;
+  end;
+end;
+
+procedure TEngineTests.ExcludedAndLockedPiecesAreHonoured;
+var
+  Cat: TCatalog;
+  Req: TBuildRequest;
+  Found: TOptResultArray;
+  I: Integer;
+begin
+  Cat := TinyCatalog;
+  try
+    Req := DefaultRequest;
+    Req.LockedRef[GS_KNEES] := 'blue5';
+    Req.LockedWeaponRef[0] := 'SMG';
+    SetLength(Req.ExcludedRefs, 2);
+    Req.ExcludedRefs[0] := 'exo-mask';
+    Req.ExcludedRefs[1] := 'n2';
+    Found := Optimize(Cat, RichPool, Req, 5, nil);
+    AssertTrue(Length(Found) > 0);
+    for I := 0 to High(Found) do
+    begin
+      AssertEquals('blue5', Found[I].Loadout.Slots[GS_KNEES].RefId);
+      AssertEquals('SMG', Found[I].Loadout.Primary.RefId);
+      AssertTrue(Found[I].Loadout.Slots[GS_MASK].RefId <> 'exo-mask');
+      AssertTrue(Found[I].Loadout.Slots[GS_BACKPACK].RefId <> 'n2');
+    end;
+  finally
+    Cat.Free;
+  end;
+end;
+
+procedure TEngineTests.WeaponClassIsHonoured;
+var
+  Cat: TCatalog;
+  Req: TBuildRequest;
+  Found: TOptResultArray;
+begin
+  Cat := TinyCatalog;
+  try
+    Req := DefaultRequest;
+    Req.WeaponClass[0] := 'smg';
+    Req.WeaponClass[1] := 'assault-rifle';
+    Found := Optimize(Cat, RichPool, Req, 3, nil);
+    AssertTrue(Length(Found) > 0);
+    AssertEquals('smg', Found[0].Loadout.Primary.WeaponClass);
+    AssertEquals('assault-rifle', Found[0].Loadout.Secondary.WeaponClass);
+  finally
+    Cat.Free;
+  end;
+end;
+
+procedure TEngineTests.StatMinimumIsHonoured;
+var
+  Cat: TCatalog;
+  Req: TBuildRequest;
+  Found: TOptResultArray;
+  I: Integer;
+begin
+  Cat := TinyCatalog;
+  try
+    Req := DefaultRequest;
+    Req.UseWatch := False;
+    { Quatre pièces bleues au moins, alors que l'objectif DPS préfère le rouge. }
+    Req.MinArmor := 600000;
+    Found := Optimize(Cat, RichPool, Req, 3, nil);
+    AssertTrue(Length(Found) > 0);
+    for I := 0 to High(Found) do
+      AssertTrue(Found[I].Score.Armor >= 600000);
+    Req.MinArmor := 90000000;
+    AssertEquals(0, Length(Optimize(Cat, RichPool, Req, 3, nil)));
+  finally
+    Cat.Free;
+  end;
+end;
+
+procedure TEngineTests.TwoLockedExoticsAreExplained;
+var
+  Cat: TCatalog;
+  Req: TBuildRequest;
+  Messages: TStringList;
+begin
+  Cat := TinyCatalog;
+  Messages := TStringList.Create;
+  try
+    Req := DefaultRequest;
+    Req.LockedRef[GS_MASK] := 'exo-mask';
+    Req.LockedRef[GS_CHEST] := 'exo-chest';
+    AssertEquals(0, Length(Optimize(Cat, RichPool, Req, 3, nil)));
+    DiagnoseRequest(Cat, RichPool, Req, Messages);
+    AssertTrue(Pos('exotiques d''armure', Messages.Text) > 0);
+  finally
+    Messages.Free;
+    Cat.Free;
+  end;
+end;
+
+procedure TEngineTests.AlternativesListOtherPieces;
+var
+  Cat: TCatalog;
+  Req: TBuildRequest;
+  Found: TOptResultArray;
+  Others: TAlternativeArray;
+  I: Integer;
+begin
+  Cat := TinyCatalog;
+  try
+    Req := DefaultRequest;
+    Found := Optimize(Cat, RichPool, Req, 1, nil);
+    AssertEquals(1, Length(Found));
+    Others := FindAlternatives(Cat, RichPool, Req, Found[0].Loadout, GS_MASK, 5);
+    AssertTrue(Length(Others) > 0);
+    for I := 0 to High(Others) do
+      AssertTrue(Others[I].Item.RefId <> Found[0].Loadout.Slots[GS_MASK].RefId);
+    { Un seul exotique d'armure : quand le gilet en porte un, le masque exotique est écarté. }
+    Found[0].Loadout.Slots[GS_CHEST].IsExotic := True;
+    Others := FindAlternatives(Cat, RichPool, Req, Found[0].Loadout, GS_MASK, 0);
+    for I := 0 to High(Others) do
+      AssertFalse(Others[I].Item.IsExotic);
+  finally
+    Cat.Free;
+  end;
+end;
+
+procedure TEngineTests.SetPieceCountIsHonoured;
+var
+  Cat: TCatalog;
+  Req: TBuildRequest;
+  Pool: TItemArray;
+  Found: TOptResultArray;
+  I, N: Integer;
+begin
+  Cat := TinyCatalog;
+  try
+    Pool := RichPool;
+    for I := 0 to 1 do
+    begin
+      N := Length(Pool);
+      SetLength(Pool, N + 1);
+      Pool[N] := Gear('set' + IntToStr(I), GEAR_SLOT_IDS[I + 3], '', 'set:test', '', 90 + I, False);
+    end;
+    Req := DefaultRequest;
+    Req.RequireSetId := 'set:test';
+    Req.RequireSetPieces := 2;
+    Found := Optimize(Cat, Pool, Req, 3, nil);
+    AssertTrue(Length(Found) > 0);
+    AssertTrue(PieceCount(Found[0].Loadout, 'set:test', True) >= 2);
+  finally
+    Cat.Free;
+  end;
+end;
+
+procedure TEngineTests.ProfileRoundTrips;
+var
+  Saved, Loaded: TBuildRequest;
+  Count: Integer;
+  FromReference: Boolean;
+  FileName: string;
+begin
+  Saved := DefaultRequest;
+  Saved.Objective := 'custom';
+  Saved.WDps := 0.75;
+  Saved.MinCritChance := 42.5;
+  Saved.HeadshotCapPct := 30;
+  Saved.NoSynergy := True;
+  Saved.WeaponClass[1] := 'rifle';
+  Saved.RequiredTalent[1] := 'Obliterate';
+  SetLength(Saved.ExcludedRefs, 2);
+  Saved.ExcludedRefs[0] := 'gear:a';
+  Saved.ExcludedRefs[1] := 'weapon:b';
+  FileName := GetTempFileName;
+  try
+    SaveProfile(FileName, Saved, 10, True);
+    LoadProfile(FileName, Loaded, Count, FromReference);
+  finally
+    DeleteFile(FileName);
+  end;
+  AssertEquals('custom', Loaded.Objective);
+  AssertEquals(0.75, Loaded.WDps, 1E-9);
+  AssertEquals(42.5, Loaded.MinCritChance, 1E-9);
+  AssertEquals(30, Loaded.HeadshotCapPct);
+  AssertTrue(Loaded.NoSynergy);
+  AssertEquals('rifle', Loaded.WeaponClass[1]);
+  AssertEquals('Obliterate', Loaded.RequiredTalent[1]);
+  AssertEquals(2, Length(Loaded.ExcludedRefs));
+  AssertEquals('weapon:b', Loaded.ExcludedRefs[1]);
+  AssertEquals(10, Count);
+  AssertTrue(FromReference);
 end;
 
 initialization

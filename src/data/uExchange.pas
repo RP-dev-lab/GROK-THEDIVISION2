@@ -88,8 +88,10 @@ begin
         It := Cat.Gear[Cat.FindGear(It.RefId)]
       else if (Cat <> nil) and (Cat.FindWeapon(It.RefId) >= 0) then
         It := Cat.Weapons[Cat.FindWeapon(It.RefId)];
+      { Un identifiant inconnu donnerait une ligne fantôme dans l'inventaire. }
+      if (Cat <> nil) and (Cat.FindGear(It.RefId) < 0) and (Cat.FindWeapon(It.RefId) < 0) then
+        Continue;
       It.Uid := 0;
-      It.RefId := Obj.Get('ref', It.RefId);
       It.Kind := Obj.Get('kind', It.Kind);
       It.Quantity := Obj.Get('quantity', 1);
       It.Favourite := Obj.Get('favourite', False);
@@ -106,8 +108,10 @@ begin
           R.SlotIndex := Rolls.Objects[J].Get('index', J + 1);
           R.AttributeId := Rolls.Objects[J].Get('attribute', '');
           R.StatId := Rolls.Objects[J].Get('stat', '');
-          R.Value := Rolls.Objects[J].Get('value', 0);
+          R.Value := Rolls.Objects[J].Get('value', Double(0));
           R.IsPercent := Rolls.Objects[J].Get('percent', True);
+          if Cat <> nil then
+            Cat.ResolveRoll(R);
           SetLength(It.Rolls, Length(It.Rolls) + 1);
           It.Rolls[High(It.Rolls)] := R;
         end;
@@ -137,7 +141,8 @@ begin
         if Rolls <> '' then
           Rolls := Rolls + '|';
         Rolls := Rolls + Items[I].Rolls[J].SlotKind + ':' + IntToStr(Items[I].Rolls[J].SlotIndex) +
-          ':' + Items[I].Rolls[J].AttributeId + ':' + FormatFloat('0.###', Items[I].Rolls[J].Value);
+          ':' + Items[I].Rolls[J].AttributeId + ':' +
+          StringReplace(FormatFloat('0.###', Items[I].Rolls[J].Value), ',', '.', []);
       end;
       Row := Items[I].RefId + ';' + Items[I].Kind + ';' + IntToStr(Items[I].Quantity) + ';' +
         BoolToStr(Items[I].Favourite, '1', '0') + ';' + Items[I].Talent + ';' +
@@ -158,6 +163,7 @@ var
   It: TItem;
   R: TRoll;
   Piece: string;
+  Pct: Boolean;
 begin
   SetLength(Result, 0);
   Lines := TStringList.Create;
@@ -210,12 +216,10 @@ begin
           P := Pos(':', Piece);
           R.AttributeId := Copy(Piece, 1, P - 1);
           Delete(Piece, 1, P);
-          R.Value := StrToFloatDef(Piece, 0);
+          if not TryParseNumber(Piece, R.Value, Pct) then
+            R.Value := 0;
           if Cat <> nil then
-          begin
-            R.StatId := Cat.AttributeById(R.AttributeId).StatId;
-            R.IsPercent := Cat.AttributeById(R.AttributeId).IsPercent;
-          end;
+            Cat.ResolveRoll(R);
           SetLength(It.Rolls, Length(It.Rolls) + 1);
           It.Rolls[High(It.Rolls)] := R;
         end;

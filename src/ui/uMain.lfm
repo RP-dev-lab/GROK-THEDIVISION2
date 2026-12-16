@@ -227,12 +227,12 @@ object frmMain: TfrmMain
       ClientWidth = 1092
       object pnlGen: TPanel
         Left = 0
-        Height = 108
+        Height = 134
         Top = 0
         Width = 1092
         Align = alTop
         BevelOuter = bvNone
-        ClientHeight = 108
+        ClientHeight = 134
         ClientWidth = 1092
         TabOrder = 0
         object GenObjective: TComboBox
@@ -245,6 +245,7 @@ object frmMain: TfrmMain
             'Tank (bleu)'
             'Compétence (jaune)'
             'Hybride'
+            'Personnalisé'
           )
           ItemIndex = 0
           Style = csDropDownList
@@ -321,6 +322,28 @@ object frmMain: TfrmMain
           Caption = 'Exotique arme'
           TabOrder = 8
         end
+        object GenBrandPieces: TComboBox
+          Left = 840
+          Height = 28
+          Top = 8
+          Width = 120
+          Items.Strings = (
+            '1 pièce'
+            '2 pièces'
+            '3 pièces'
+          )
+          ItemIndex = 0
+          Style = csDropDownList
+          TabOrder = 11
+        end
+        object GenSpec: TComboBox
+          Left = 312
+          Height = 28
+          Top = 72
+          Width = 260
+          Style = csDropDownList
+          TabOrder = 12
+        end
         object btnGenerate: TButton
           Left = 8
           Height = 28
@@ -338,6 +361,49 @@ object frmMain: TfrmMain
           Caption = 'Enregistrer'
           OnClick = SaveResultClick
           TabOrder = 10
+        end
+        object btnOptions: TButton
+          Left = 580
+          Height = 28
+          Top = 72
+          Width = 160
+          Caption = 'Réglages avancés…'
+          OnClick = OptionsClick
+          TabOrder = 13
+        end
+        object btnRefine: TButton
+          Left = 748
+          Height = 28
+          Top = 72
+          Width = 160
+          Caption = 'Affiner ce build…'
+          OnClick = RefineClick
+          TabOrder = 14
+        end
+        object btnLoadProfile: TButton
+          Left = 780
+          Height = 28
+          Top = 40
+          Width = 130
+          Caption = 'Charger un profil'
+          OnClick = LoadProfileClick
+          TabOrder = 15
+        end
+        object btnSaveProfile: TButton
+          Left = 918
+          Height = 28
+          Top = 40
+          Width = 150
+          Caption = 'Enregistrer le profil'
+          OnClick = SaveProfileClick
+          TabOrder = 16
+        end
+        object lblOptions: TLabel
+          Left = 8
+          Height = 20
+          Top = 108
+          Width = 1070
+          AutoSize = False
         end
       end
       object pnlGenList: TPanel
@@ -375,10 +441,39 @@ object frmMain: TfrmMain
       Caption = 'Builds'
       ClientHeight = 708
       ClientWidth = 1092
+      object pnlSaved: TPanel
+        Left = 0
+        Height = 48
+        Top = 0
+        Width = 1092
+        Align = alTop
+        BevelOuter = bvNone
+        ClientHeight = 48
+        ClientWidth = 1092
+        TabOrder = 1
+        object btnBuildView: TButton
+          Left = 8
+          Height = 28
+          Top = 10
+          Width = 140
+          Caption = 'Voir le détail'
+          OnClick = BuildViewClick
+          TabOrder = 0
+        end
+        object btnBuildDelete: TButton
+          Left = 156
+          Height = 28
+          Top = 10
+          Width = 140
+          Caption = 'Supprimer'
+          OnClick = BuildDeleteClick
+          TabOrder = 1
+        end
+      end
       object SavedGrid: TStringGrid
         Left = 0
-        Height = 708
-        Top = 0
+        Height = 660
+        Top = 48
         Width = 1092
         Align = alClient
         ColCount = 4
@@ -387,6 +482,7 @@ object frmMain: TfrmMain
         Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect, goThumbTracking]
         RowCount = 2
         TabOrder = 0
+        OnDblClick = BuildViewClick
       end
     end
     object tsCompare: TTabSheet
