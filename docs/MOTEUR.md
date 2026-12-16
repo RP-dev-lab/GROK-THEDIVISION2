@@ -48,14 +48,47 @@ Objectifs : DPS (1 / 0,05 / 0,05 / 0,05), tank (0,08 / 1 / 0,08 / 0,25), skill (
 
 L'armure effective tient compte de l'armure totale, d'une partie de l'armure bonus, de la régénération, de la résistance et des dégâts subis amplifiés (Glass Cannon, par exemple).
 
+## Synergie
+
+Le profil d'un talent est multiplié par un facteur selon le reste du build. Seules
+les restrictions de classe d'arme viennent du texte du jeu ; **les autres
+coefficients sont des hypothèses du programme**. La case « Tenir compte des
+conditions de talents » les désactive.
+
+| Talents | Facteur |
+|---|---|
+| Dead Man's Hand, On Point | 0 sans fusil ou fusil de précision |
+| Headache | 0 sans fusil de précision |
+| Opportunistic | 0 sans fusil à pompe ou de précision ; 0,5 si seule la secondaire convient |
+| Obliterate | chance de critique / 40, entre 0,3 et 1,25 |
+| Wicked, Pressure Point, Symptom Aggravator, Rules of Engagement, Shock and Awe | 1,25 avec une source de statut, sinon 0,85 |
+| Spotter, Flatline | 1,4 avec Pulse, sinon 0,8 |
+| Intimidate | 1,5 avec une source d'armure bonus, sinon 0,6 |
+| Spark, Tech Support, Combined Arms, Kinetic Momentum | 0,6 + 0,2 × palier (3 au plus) |
+| Streamline | 1 − 0,2 × palier |
+| Concussion | 1,3 avec un fusil de précision, 0,8 hors fusils |
+
+## Contraintes
+
+- Au plus 2 exotiques : 1 d'armure et 1 arme, arme de poing comprise.
+- Une pièce imposée, un talent exigé ou une classe d'arme filtrent les candidats.
+  Sur un exemplaire « base complète », le talent exigé est posé s'il est compatible.
+- Les statistiques minimales ne comptent pas l'arme.
+- Une contrainte non remplie pèse bien plus que le score ; un build qui en viole
+  une n'est pas affiché.
+
 ## Recherche
 
 Pas de produit cartésien des six emplacements.
 
 1. Faisceau de largeur 22. À chaque emplacement, les 6 meilleures pièces parmi un pré-tri de 18.
 2. Graine par ensemble : quatre pièces de l'ensemble (gilet et sac en priorité) puis le meilleur complément.
-3. Deux passes d'amélioration locale.
-4. Choix de l'arme principale, secondaire et de poing parmi les 24 meilleures armes candidates.
+3. Graines par exotique d'armure et par marque (trois pièces).
+4. Jusqu'à quatre passes d'amélioration locale, puis échange de deux pièces à la fois sur les deux meilleurs builds. Une contrainte non remplie pèse bien plus que le score.
+5. Des graines supplémentaires partent de chaque classe d'arme, pour trouver les builds bâtis autour d'un fusil ou d'un fusil de précision.
+6. Choix des armes : chaque candidate est évaluée comme arme tenue en main (40 candidates pour la principale et la secondaire, toutes les armes de poing). La secondaire diffère de la principale.
+7. Builds « base complète » seulement : cœurs libres, attributs secondaires, mods et talents réajustés selon le score réel.
+8. Les builds affichés diffèrent entre eux du nombre de pièces demandé.
 
 Une petite impulsion favorise les ensembles incomplets dans le faisceau. Elle reste inférieure au gain réel du talent à 4 pièces, pour ne pas défaire un ensemble complet.
 

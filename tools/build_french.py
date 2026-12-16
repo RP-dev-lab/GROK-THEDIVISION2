@@ -9,14 +9,17 @@ Unmatched rows are left empty so the app shows the English name.
 from __future__ import annotations
 
 import csv
+import os
 import json
 import re
 from collections import defaultdict
 from pathlib import Path
 
+import french_aliases as A
+
 ROOT = Path(__file__).resolve().parents[1]
 REF = ROOT / "data" / "reference"
-BDD = Path("/tmp/bddfr/src/data")
+BDD = Path(os.environ.get("BDDFR", "/tmp/bddfr")) / "src" / "data"
 OUT = ROOT / "sql" / "seeds" / "french_names.sql"
 
 SLOT = {
@@ -137,13 +140,20 @@ def main() -> None:
 
     lines: list[str] = [
         "/* Noms français. Source : joint-task-french/BDDFr (branche dev),",
-        "   compilation communautaire des noms du client français.",
-        "   Une chaîne vide laisse le nom anglais. Rejouable. */",
+        "   compilation communautaire des noms du client français, complétée par",
+        "   tools/french_aliases.py. Une chaîne vide laisse le nom anglais.",
+        "   Rejouable : on vide d'abord les colonnes françaises. */",
+        "UPDATE ref_weapons SET name_fr = '';",
+        "UPDATE ref_gear SET name_fr = '';",
+        "UPDATE ref_brands SET name_fr = '';",
+        "UPDATE ref_gear_sets SET name_fr = '';",
+        "UPDATE ref_talents SET name_fr = '', description_loc_fr = '';",
     ]
     stats = defaultdict(lambda: [0, 0])
 
     def upd(table: str, where: str, column: str, value: str, bucket: str) -> None:
         stats[bucket][0] += 1
+        value = A.FIXES.get((value or "").strip(), (value or "").strip())
         if not value or norm(value) == "":
             return
         stats[bucket][1] += 1
@@ -178,6 +188,10 @@ def main() -> None:
     for filename, wclass in WCLASS.items():
         for row in read_csv(REF / "weapons" / filename):
             name = row["name"].strip()
+            if name in A.WEAPONS:
+                upd("ref_weapons", f"name = {q(name)} AND weapon_class = {q(wclass)}",
+                    "name_fr", A.WEAPONS[name], "weapons")
+                continue
             found = by_key.get(norm(name)) or by_nom.get(norm(name))
             if found is None:
                 try:
@@ -203,8 +217,8 @@ def main() -> None:
     # Brands and gear sets.
     for row in read_csv(REF / "gear" / "brand_sets.csv"):
         name = row["name"].strip()
-        found = None
-        for key, item in sets_fr.items():
+        found = sets_fr.get(A.BRAND_KEYS.get(name, ""))
+        for key, item in ([] if found else sets_fr.items()):
             if item.get("type") == "marque" and norm(key) == norm(name):
                 found = item
                 break
@@ -212,19 +226,10 @@ def main() -> None:
                 found = item
                 break
         fr = found.get("nom", "") if found else ""
+        fr = A.BRANDS.get(name, fr)
         upd("ref_brands", f"name = {q(name)}", "name_fr", fr, "brands")
 
-    set_alias = {
-        "Aces & Eights": "as_et_huit",
-        "Tip of the Spear": "pointe_de_lance",
-        "Negotiator's Dilemma": "dilemme_du_negociateur",
-        "System Corruption": "corruption_systeme",
-        "Eclipse Protocol": "protocole_eclipse",
-        "Foundry Bulwark": "foundry_bullwark",
-        "Hunter's Fury": "fureur_du_chasseur",
-        "Umbra Initiative": "initiative_umbra",
-        "Tipping Scales": "point_de_bascule",
-    }
+    set_alias = dict(A.SET_KEYS)
     for row in read_csv(REF / "gear" / "gear_sets.csv"):
         name = row["name"].strip()
         found = sets_fr.get(set_alias.get(name, ""))
@@ -236,6 +241,7 @@ def main() -> None:
                     found = item
                     break
         fr = found.get("nom", "") if found else ""
+        fr = A.SETS.get(name, fr)
         upd("ref_gear_sets", f"name = {q(name)}", "name_fr", fr, "sets")
 
     # Gear pieces: unique (brand, slot, named, exotic), else slug/name.
@@ -258,6 +264,15 @@ def main() -> None:
         ("holsters.csv", "holster"),
         ("knees.csv", "knees"),
     ]
+    def owner_key(row) -> str:
+        brand = row["brand_set"].strip()
+        if brand and brand != "N/A":
+            return norm(A.BRAND_KEYS.get(brand, brand))
+        gear_set = row.get("gear_set", "").strip()
+        if gear_set and gear_set != "N/A":
+            return norm(set_alias.get(gear_set, gear_set))
+        return ""
+
     our_groups: dict[tuple, list] = defaultdict(list)
     unmatched_gear: list[tuple] = []
     our_rows = []
@@ -268,7 +283,7 @@ def main() -> None:
                 brand = ""
             named = row["is_named"].strip().upper() == "TRUE"
             exotic = row["is_exotic"].strip().upper() == "TRUE"
-            our_groups[(norm(brand), SLOT[slot], named, exotic)].append(row)
+            our_groups[(owner_key(row), SLOT[slot], named, exotic)].append(row)
             our_rows.append((row, slot))
 
     for row, slot in our_rows:
@@ -278,13 +293,16 @@ def main() -> None:
             brand = ""
         named = row["is_named"].strip().upper() == "TRUE"
         exotic = row["is_exotic"].strip().upper() == "TRUE"
+        if name in A.GEAR:
+            upd("ref_gear", f"name = {q(name)} AND slot = {q(slot)}", "name_fr", A.GEAR[name], "gear")
+            continue
         found = by_gear_key.get(norm(name))
         if found is None:
             same = by_gear_nom.get(norm(name), [])
             if len(same) == 1:
                 found = same[0]
         if found is None:
-            key = (norm(brand), SLOT[slot], named, exotic)
+            key = (owner_key(row), SLOT[slot], named, exotic)
             theirs = groups.get(key, [])
             ours = our_groups.get(key, [])
             if len(theirs) == 1 and len(ours) == 1:
@@ -299,7 +317,9 @@ def main() -> None:
 
     # Talents: unique numeric signature of the description.
     fr_talents = []
+    by_talent_key = {}
     for source in (wtal, gtal, other_tal):
+        by_talent_key.update(source)
         for key, item in source.items():
             item["_key"] = key
             fr_talents.append(item)
@@ -327,7 +347,22 @@ def main() -> None:
         found = None
         fr_name = ""
         fr_desc = ""
-        if name.lower().startswith("perfect "):
+        perfect = name.lower().startswith("perfect ")
+        base = name[8:] if perfect else name
+        alias = A.TALENTS.get(base, "")
+        if alias == "-":
+            stats["talents"][0] += 1
+            continue
+        items = [by_talent_key.get(k) for k in alias.split("+")] if alias else []
+        if items and all(items):
+            found = items[0]
+            fr_name = " / ".join(i.get("nom", "") for i in items)
+            if perfect:
+                fr_name += " parfait"
+                fr_desc = " ".join(i.get("perfectDescription") or i.get("description", "") for i in items)
+            else:
+                fr_desc = " ".join(i.get("description", "") for i in items)
+        if found is None and name.lower().startswith("perfect "):
             hits = by_perfect.get(signature, [])
             if len(hits) == 1:
                 found = hits[0]
@@ -339,6 +374,7 @@ def main() -> None:
                 found = hits[0]
                 fr_name = found.get("nom", "")
                 fr_desc = found.get("description", "")
+        fr_name = A.FIXES.get(fr_name.strip(), fr_name.strip())
         stats["talents"][0] += 1
         if fr_name:
             stats["talents"][1] += 1
@@ -443,11 +479,11 @@ def main() -> None:
         upd("ref_skills", f"name = {q(name)}", "name_fr", skill_fr.get(name, ""), "skills")
 
     lines.append(
-        "UPDATE ref_meta SET meta_value = 'bddfr-dev-2' WHERE meta_key = 'french_names_rev';"
+        "UPDATE ref_meta SET meta_value = 'bddfr-dev-4' WHERE meta_key = 'french_names_rev';"
     )
     lines.append(
         "INSERT INTO ref_meta (meta_key, meta_value) "
-        "SELECT 'french_names_rev', 'bddfr-dev-2' FROM rdb$database "
+        "SELECT 'french_names_rev', 'bddfr-dev-4' FROM rdb$database "
         "WHERE NOT EXISTS (SELECT 1 FROM ref_meta WHERE meta_key = 'french_names_rev');"
     )
     OUT.parent.mkdir(parents=True, exist_ok=True)

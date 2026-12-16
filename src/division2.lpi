@@ -3,11 +3,6 @@
   <ProjectOptions>
     <Version Value="12"/>
     <General>
-      <Flags>
-        <MainUnitHasCreateFormStatements Value="True"/>
-        <MainUnitHasTitleStatement Value="True"/>
-        <Runnable Value="True"/>
-      </Flags>
       <SessionStorage Value="InProjectDir"/>
       <Title Value="Division 2"/>
       <Scaled Value="True"/>
@@ -16,122 +11,143 @@
       <XPManifest>
         <DpiAware Value="True"/>
       </XPManifest>
-      <Icon Value="0"/>
     </General>
-    <BuildModes Count="1">
-      <Item1 Name="Win64" Default="True"/>
+    <BuildModes>
+      <Item Name="Win64" Default="True"/>
     </BuildModes>
     <PublishOptions>
       <Version Value="2"/>
     </PublishOptions>
     <RunParams>
       <FormatVersion Value="2"/>
-      <Modes Count="1">
-        <Mode0 Name="default"/>
+      <Modes>
+        <Mode Name="default"/>
       </Modes>
     </RunParams>
-    <RequiredPackages Count="1">
-      <Item1>
+    <RequiredPackages>
+      <Item>
         <PackageName Value="LCL"/>
-      </Item1>
+      </Item>
     </RequiredPackages>
-    <Units Count="17">
-      <Unit0>
+    <Units>
+      <Unit>
         <Filename Value="division2.lpr"/>
         <IsPartOfProject Value="True"/>
-      </Unit0>
-      <Unit1>
+      </Unit>
+      <Unit>
         <Filename Value="ui/uMain.pas"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="frmMain"/>
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
-        <UnitName Value="uMain"/>
-      </Unit1>
-      <Unit2>
+      </Unit>
+      <Unit>
         <Filename Value="ui/uWizard.pas"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="frmWizard"/>
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
-        <UnitName Value="uWizard"/>
-      </Unit2>
-      <Unit3>
+      </Unit>
+      <Unit>
         <Filename Value="ui/uItemEdit.pas"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="frmItemEdit"/>
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
-        <UnitName Value="uItemEdit"/>
-      </Unit3>
-      <Unit4>
+      </Unit>
+      <Unit>
         <Filename Value="ui/uTextDlg.pas"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="frmText"/>
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
-        <UnitName Value="uTextDlg"/>
-      </Unit4>
-      <Unit5>
+      </Unit>
+      <Unit>
+        <Filename Value="ui/uGenOptions.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmGenOptions"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ui/uRefine.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="frmRefine"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ui/uBuildView.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="data/uProfile.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="domain/uConstraints.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="domain/uSynergy.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="domain/uTargetPool.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="domain/uTuning.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="ui/uTheme.pas"/>
         <IsPartOfProject Value="True"/>
-        <UnitName Value="uTheme"/>
-      </Unit5>
-      <Unit6>
+      </Unit>
+      <Unit>
         <Filename Value="data/uConfig.pas"/>
         <IsPartOfProject Value="True"/>
-        <UnitName Value="uConfig"/>
-      </Unit6>
-      <Unit7>
+      </Unit>
+      <Unit>
         <Filename Value="data/uDatabase.pas"/>
         <IsPartOfProject Value="True"/>
-        <UnitName Value="uDatabase"/>
-      </Unit7>
-      <Unit8>
+      </Unit>
+      <Unit>
         <Filename Value="data/uMigrate.pas"/>
         <IsPartOfProject Value="True"/>
-        <UnitName Value="uMigrate"/>
-      </Unit8>
-      <Unit9>
+      </Unit>
+      <Unit>
         <Filename Value="data/uRepo.pas"/>
         <IsPartOfProject Value="True"/>
-        <UnitName Value="uRepo"/>
-      </Unit9>
-      <Unit10>
+      </Unit>
+      <Unit>
         <Filename Value="data/uExchange.pas"/>
         <IsPartOfProject Value="True"/>
-        <UnitName Value="uExchange"/>
-      </Unit10>
-      <Unit11>
+      </Unit>
+      <Unit>
         <Filename Value="domain/uModels.pas"/>
         <IsPartOfProject Value="True"/>
-        <UnitName Value="uModels"/>
-      </Unit11>
-      <Unit12>
+      </Unit>
+      <Unit>
         <Filename Value="domain/uCatalog.pas"/>
         <IsPartOfProject Value="True"/>
-        <UnitName Value="uCatalog"/>
-      </Unit12>
-      <Unit13>
+      </Unit>
+      <Unit>
         <Filename Value="domain/uScoring.pas"/>
         <IsPartOfProject Value="True"/>
-        <UnitName Value="uScoring"/>
-      </Unit13>
-      <Unit14>
+      </Unit>
+      <Unit>
         <Filename Value="domain/uOptimizer.pas"/>
         <IsPartOfProject Value="True"/>
-        <UnitName Value="uOptimizer"/>
-      </Unit14>
-      <Unit15>
+      </Unit>
+      <Unit>
         <Filename Value="domain/uAnalysis.pas"/>
         <IsPartOfProject Value="True"/>
-        <UnitName Value="uAnalysis"/>
-      </Unit15>
-      <Unit16>
+      </Unit>
+      <Unit>
         <Filename Value="domain/uSqlScript.pas"/>
         <IsPartOfProject Value="True"/>
-        <UnitName Value="uSqlScript"/>
-      </Unit16>
+      </Unit>
     </Units>
   </ProjectOptions>
   <CompilerOptions>
@@ -143,11 +159,6 @@
       <OtherUnitFiles Value="domain;data;ui"/>
       <UnitOutputDirectory Value="../lib/$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
-    <Parsing>
-      <SyntaxOptions>
-        <SyntaxMode Value="ObjFPC"/>
-      </SyntaxOptions>
-    </Parsing>
     <CodeGeneration>
       <TargetCPU Value="x86_64"/>
       <TargetOS Value="win64"/>
@@ -155,6 +166,7 @@
     <Linking>
       <Debugging>
         <GenerateDebugInfo Value="False"/>
+        <DebugInfoType Value="dsDwarf3"/>
       </Debugging>
       <Options>
         <Win32>

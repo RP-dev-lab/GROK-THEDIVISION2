@@ -44,6 +44,9 @@ type
     Augments: array of TAugmentInfo;
     { '' or 'en' shows English names. 'fr' shows name_fr when it is not empty. }
     Lang: string;
+    { Meilleur mod d'arme déjà trouvé par le score, par type d'emplacement et
+      pondération. Vidé à chaque changement du catalogue. }
+    ModChoices: TStringList;
     constructor Create;
     destructor Destroy; override;
     procedure AddStat(const S: TStatInfo);
@@ -71,6 +74,10 @@ type
     function BrandById(const Id: string): TBrand;
     function SetById(const Id: string): TGearSetInfo;
     function AttributeById(const Id: string): TAttributeInfo;
+    function GearModById(const Id: string): TGearModInfo;
+    { Complète StatId et IsPercent d'un jet à partir de son identifiant :
+      attribut, mod d'équipement ou mod d'arme. }
+    procedure ResolveRoll(var Roll: TRoll);
     function FindGear(const RefId: string): Integer;
     function FindWeapon(const RefId: string): Integer;
     function BonusesOf(const OwnerKind, OwnerId: string): TBonusBag;
@@ -100,6 +107,8 @@ implementation
 constructor TCatalog.Create;
 begin
   inherited Create;
+  ModChoices := TStringList.Create;
+  ModChoices.Sorted := True;
   FStatIndex := TStringList.Create;
   FBrandIndex := TStringList.Create;
   FSetIndex := TStringList.Create;
@@ -145,6 +154,7 @@ begin
   FreeMap(FBonusIndex);
   FreeMap(FEffectIndex);
   FreeMap(FModIndex);
+  ModChoices.Free;
   FStatIndex.Free;
   FBrandIndex.Free;
   FSetIndex.Free;
@@ -158,6 +168,7 @@ end;
 procedure TCatalog.Invalidate;
 begin
   FSealed := False;
+  ModChoices.Clear;
 end;
 
 procedure TCatalog.AddStat(const S: TStatInfo);
@@ -444,6 +455,47 @@ begin
   I := FAttrIndex.IndexOf(Id);
   if I >= 0 then
     Result := Attributes[PtrInt(FAttrIndex.Objects[I])];
+end;
+
+function TCatalog.GearModById(const Id: string): TGearModInfo;
+var
+  I: Integer;
+begin
+  Result := Default(TGearModInfo);
+  for I := 0 to High(GearMods) do
+    if GearMods[I].Id = Id then
+      Exit(GearMods[I]);
+end;
+
+procedure TCatalog.ResolveRoll(var Roll: TRoll);
+var
+  A: TAttributeInfo;
+  M: TGearModInfo;
+  I: Integer;
+begin
+  A := AttributeById(Roll.AttributeId);
+  if A.Id <> '' then
+  begin
+    Roll.StatId := A.StatId;
+    Roll.IsPercent := A.IsPercent;
+    Exit;
+  end;
+  M := GearModById(Roll.AttributeId);
+  if M.Id <> '' then
+  begin
+    Roll.StatId := M.StatId;
+    Roll.IsPercent := M.IsPercent;
+    Exit;
+  end;
+  for I := 0 to High(WeaponMods) do
+    if WeaponMods[I].Id = Roll.AttributeId then
+    begin
+      Roll.StatId := WeaponMods[I].StatId;
+      Roll.IsPercent := WeaponMods[I].IsPercent;
+      Exit;
+    end;
+  if Roll.StatId = '' then
+    Roll.StatId := Roll.AttributeId;
 end;
 
 function TCatalog.FindGear(const RefId: string): Integer;

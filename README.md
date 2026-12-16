@@ -46,7 +46,11 @@ Aucun paquet OPM n'est requis.
 
 - **Inventaire** : chaque ligne est un exemplaire, avec ses rolls (cœur, attributs, mod, talent). Recherche, favori, quantité, export / import JSON.
 - **Référence** : armes, pièces, talents, marques, ensembles, compétences.
-- **Générateur** : objectif DPS, tank, skill ou hybride ; source inventaire ou base complète (builds cibles au roll maximum) ; contraintes d'ensemble, de marque, d'exotique ; montre SHD ; groupe. Le détail affiche les bonus actifs et le DPS soutenu estimé.
+- **Générateur** : objectif DPS, tank, skill, hybride ou personnalisé ; spécialisation ; source inventaire ou base complète (builds cibles au roll maximum) ; contraintes d'ensemble, de marque, d'exotique ; montre SHD ; groupe. Le détail affiche les bonus actifs, le DPS soutenu estimé et les compétences conseillées.
+  - **Réglages avancés…** : pièces, talents et classes d'arme imposés, second ensemble ou marque, couleurs de cœurs, statistiques minimales, exclusions, tirs à la tête, synergie, nombre de builds.
+  - **Affiner ce build…** : cocher les pièces à garder, comparer les remplacements, exclure, régénérer.
+  - **Profils** : enregistrer et recharger une demande complète.
+  - Un build ne contient jamais plus de 2 exotiques : 1 d'armure et 1 arme.
 - **Builds** et **Comparaison** : les builds enregistrés gardent une copie des pièces.
 - **Outils** : sauvegarde `gbak`, rechargement de la référence, thème sombre (optionnel), langue des noms (français ou anglais).
 
@@ -85,9 +89,11 @@ La compilation des CSV est sous [CC BY 4.0](data/reference/LICENSE). Voir `data/
 - Les mods de compétence (performance mods) ne sont pas dans la source. Les compétences sont listées, pas optimisées slot par slot.
 - Les arbres de spécialisation sont consultables. Seul le +1 palier du Technicien entre dans le calcul.
 - Les augmentations saisonnières sont en base, pas dans le score.
+- Les coefficients de synergie sont des hypothèses du programme, pas des valeurs du jeu (voir `docs/MOTEUR.md`).
 - Les profils de talents sont des moyennes (temps d'activation supposé). Ils sont dans `tools/build_seed.py` et expliqués dans `docs/MOTEUR.md`.
 - L'interface reste en français. Outils → Langue des pièces choisit l'anglais ou le français pour les noms (armes, pièces, marques, ensembles, talents, attributs, mods, compétences). Le choix est enregistré dans `division2.ini` (`ui/language`, défaut `fr`) et la recherche accepte les deux langues. Si le nom français manque, le nom anglais est affiché. Les talents enregistrés et le calcul restent sur le nom anglais.
-- Les noms français viennent de [BDDFr](https://github.com/joint-task-french/BDDFr) (branche `dev`), une compilation communautaire du client français, pas des fichiers officiels d'Ubisoft. Beaucoup d'armes et d'ensembles gardent leur nom anglais dans le client français. Les mods d'arme ne sont presque pas appariés. `tools/build_french.py` écrit `sql/seeds/french_names.sql` et affiche le taux de correspondance.
+- Les noms français viennent de [BDDFr](https://github.com/joint-task-french/BDDFr) (branche `dev`), une compilation communautaire du client français, pas des fichiers officiels d'Ubisoft. Comme BDDFr ne donne pas les noms anglais, les pièces nommées, exotiques et talents qu'on ne peut pas rapprocher automatiquement sont appariés à la main dans `tools/french_aliases.py` (couverture : 499 pièces sur 519, 282 armes sur 292, 361 talents sur 386 ; les objets les plus récents, absents de BDDFr, restent en anglais). Beaucoup d'ensembles gardent leur nom anglais dans le client français. Les mods d'arme ne sont presque pas appariés. `tools/build_french.py` (variable `BDDFR` = dossier du clone BDDFr) écrit `sql/seeds/french_names.sql` et affiche le taux de correspondance.
+- **Builds méta** : l'onglet Builds contient les builds DPS méta de la saison en cours (Y8S4 « Spearfall »), préfixés « Méta Y8S4 ». Ils viennent de guides publics (sources et date dans les notes du build, affichées par « Voir »). Les pièces sans attributs précisés reçoivent les meilleurs jets pour l'objectif. `tools/build_meta.py` écrit `sql/seeds/meta_builds.sql`, rejoué au démarrage quand sa révision change (il remplace alors les builds méta, pas les autres).
 - Le thème par défaut est le gris système (`clBtnFace`, `ui/theme=standard`). Le thème sombre reste dans Outils et n'est appliqué que si `theme=dark`.
 - Les messages Firebird affichés par l'assistant sont convertis depuis l'encodage Windows (cp1252) vers UTF-8. L'assistant crée le dossier du fichier `.fdb` quand le serveur est local.
 - La sauvegarde `gbak` demande que `gbak` soit dans le PATH ou renseigné dans `paths/gbak`.
@@ -99,9 +105,11 @@ Sur une machine Linux (Ubuntu 24.04) avec FPC 3.2.2, Lazarus 3.0 et Firebird 5.0
 - `lazbuild` compile `src/division2.lpi` (widgetset GTK2).
 - `dbtool` crée une base Firebird 5, applique les scripts `001`, `002` et `003`, puis les noms français. Une base qui avait déjà `001` et `002` reçoit `003` au démarrage, sans effacer l'inventaire.
 - L'auto-contrôle du générateur sur la base complète renvoie un build (gilet Striker, sac NinjaBike, arme Fafnir dans l'essai DPS).
-- Les 15 tests FPCUnit du moteur passent (plafond de critique, bonus de marque, 4 pièces, NinjaBike, Core Exercise, plafond de palier, Glass Cannon, verrouillage, ensemble requis, un seul exotique, doublon, recalibrage, découpage SQL).
+- Version 1.1, sous Windows 11 avec Lazarus et FPC 3.2.2 et Firebird 5 : l'application Win64 compile, les 21 tests passent, la migration 004 s'applique sur une base existante.
+- Version 1.2, même machine : l'application compile, les 31 tests passent, les migrations 004 et 005 s'appliquent sur une copie d'une base existante, les écrans de génération ont été parcourus par un pilote automatique.
+- Les tests FPCUnit du moteur couvrent (plafond de critique, bonus de marque, 4 pièces, NinjaBike, Core Exercise, plafond de palier, Glass Cannon, verrouillage, ensemble requis, un seul exotique, doublon, recalibrage, découpage SQL).
 
-Ce qui n'a pas été exécuté ici : l'interface Win64 native, le thème win32, et `gbak` côté Windows. Le code LCL n'appelle pas d'API Windows spécifique.
+La vérification Linux ci-dessus date de la version 1.0. Les changements sont listés dans [CHANGELOG.md](CHANGELOG.md). Le code LCL n'appelle pas d'API Windows spécifique.
 
 ## Licence
 

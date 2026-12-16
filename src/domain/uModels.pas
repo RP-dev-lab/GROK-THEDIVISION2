@@ -227,6 +227,27 @@ type
     MinYellow: Integer;
     LockedUid: array[0..5] of Integer;
     LockedRef: array[0..5] of string;
+    { Réglages fins. La valeur zéro (ou vide) signifie toujours « pas de contrainte ». }
+    LockedWeaponRef: array[0..2] of string;        { principale, secondaire, poing }
+    RequiredTalent: array[0..5] of string;         { par emplacement d'armure }
+    RequiredWeaponTalent: string;                  { arme principale }
+    WeaponClass: array[0..1] of string;            { principale, secondaire }
+    ExcludedRefs: array of string;
+    ForbidExoticGear: Boolean;
+    ForbidExoticWeapon: Boolean;
+    ForbidNamed: Boolean;
+    RequireSetPieces: Integer;                     { 0 = 4 pièces }
+    RequireSet2Id: string;
+    RequireSet2Pieces: Integer;                    { 0 = 2 pièces }
+    RequireBrand2Id: string;
+    RequireBrand2Pieces: Integer;                  { 0 = 1 pièce }
+    MinCritChance: Double;
+    MinCritDamage: Double;
+    MinArmor: Double;
+    MinSkillTier: Double;
+    HeadshotCapPct: Integer;                       { 0 = taux par classe d'arme }
+    NoSynergy: Boolean;
+    MinDifference: Integer;                        { pièces différentes entre deux résultats }
   end;
 
   TScore = record
@@ -249,6 +270,12 @@ type
     AmpFactor: Double;
     Lines: array of string;
     ActiveTalents: array of string;
+    { Contexte de synergie (voir uSynergy) : sources codées 1 statut, 2 marquage,
+      4 armure supplémentaire. }
+    SynEnabled: Boolean;
+    SynCritChance: Double;
+    SynSkillTier: Double;
+    SynSources: Integer;
   end;
 
   TDominance = record
@@ -401,6 +428,7 @@ end;
 function TryParseNumber(const Raw: string; out Value: Double; out IsPercent: Boolean): Boolean;
 var
   S: string;
+  Fmt: TFormatSettings;
 begin
   S := Trim(Raw);
   IsPercent := False;
@@ -411,12 +439,13 @@ begin
     IsPercent := True;
     SetLength(S, Length(S) - 1);
   end;
-  Result := TryStrToFloat(S, Value, DefaultFormatSettings);
-  if not Result then
-  begin
-    S := StringReplace(S, ',', '.', [rfReplaceAll]);
-    Result := TryStrToFloat(S, Value, DefaultFormatSettings);
-  end;
+  { Le point et la virgule sont acceptés quel que soit le réglage de Windows :
+    les données utilisent le point, un Windows français saisit la virgule. }
+  Fmt := DefaultFormatSettings;
+  Fmt.DecimalSeparator := '.';
+  Fmt.ThousandSeparator := #0;
+  S := StringReplace(S, ',', '.', [rfReplaceAll]);
+  Result := TryStrToFloat(S, Value, Fmt);
 end;
 
 procedure ParseSlotSpec(const Spec: string; out Mode, Ident: string;

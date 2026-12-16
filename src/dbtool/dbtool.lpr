@@ -4,7 +4,7 @@ program dbtool;
 
 uses
   SysUtils, Classes, uConfig, uDatabase, uMigrate, uRepo, uCatalog, uModels,
-  uScoring, uOptimizer;
+  uScoring, uOptimizer, uTargetPool;
 
 procedure Usage;
 begin

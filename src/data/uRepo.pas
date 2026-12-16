@@ -25,16 +25,18 @@ type
   TBuildList = array of TBuildListRow;
 
 function SaveBuild(Session: TDbSession; const BuildName: string; const L: TLoadout;
-  const Sc: TScore; const Req: TBuildRequest): Integer;
+  const Sc: TScore; const Req: TBuildRequest; FromReference: Boolean): Integer;
 procedure DeleteBuild(Session: TDbSession; BuildId: Integer);
 procedure LoadBuild(Session: TDbSession; Cat: TCatalog; BuildId: Integer;
   out L: TLoadout; out Sc: TScore; out Req: TBuildRequest; out BuildName, Summary: string);
 function ListBuilds(Session: TDbSession): TBuildList;
+{ Notes d'un build (source, saison, conseils) ; vide pour un build généré. }
+function BuildNotes(Session: TDbSession; BuildId: Integer): string;
 
 implementation
 
 uses
-  Classes, db;
+  Classes, db, uScoring;
 
 function FieldStr(Q: TSQLQuery; const Name: string): string;
 begin
@@ -526,15 +528,7 @@ begin
         Roll.AttributeId := R.FieldByName('attribute_id').AsString;
         Roll.Value := R.FieldByName('value_num').AsFloat;
         if Cat <> nil then
-        begin
-          Roll.StatId := Cat.AttributeById(Roll.AttributeId).StatId;
-          Roll.IsPercent := Cat.AttributeById(Roll.AttributeId).IsPercent;
-          if Roll.StatId = '' then
-          begin
-            { Mod d'équipement ou d'arme : l'identifiant peut être celui du mod. }
-            Roll.StatId := Roll.AttributeId;
-          end;
-        end;
+          Cat.ResolveRoll(Roll);
         SetLength(Result[At].Rolls, Length(Result[At].Rolls) + 1);
         Result[At].Rolls[High(Result[At].Rolls)] := Roll;
       end;
@@ -703,13 +697,10 @@ begin
 end;
 
 function SaveBuild(Session: TDbSession; const BuildName: string; const L: TLoadout;
-  const Sc: TScore; const Req: TBuildRequest): Integer;
+  const Sc: TScore; const Req: TBuildRequest; FromReference: Boolean): Integer;
 var
   Q: TSQLQuery;
-  I, R: Integer;
-  SlotName: string;
-  It: TItem;
-  Has: Boolean;
+  I: Integer;
 
   procedure BindSlot(const ASlot: string; const AItem: TItem; AHas: Boolean);
   var
@@ -754,9 +745,9 @@ begin
     Q.SQL.Text :=
       'INSERT INTO saved_builds (name, objective, score, dps_part, tank_part, skill_part, util_part, ' +
       'notes, favourite, source_mode, specialization, skill_1, skill_2, use_watch, in_group, ' +
-      'w_dps, w_tank, w_skill, w_util, summary_text) VALUES (' +
+      'w_dps, w_tank, w_skill, w_util, summary_text, use_best_mods, hs_cap, no_synergy) VALUES (' +
       ':name, :obj, :score, :dps, :tank, :skill, :util, :notes, FALSE, :src, :spec, :sk1, :sk2, ' +
-      ':watch, :grp, :wd, :wt, :ws, :wu, :sum) RETURNING id';
+      ':watch, :grp, :wd, :wt, :ws, :wu, :sum, :mods, :hs, :nosyn) RETURNING id';
     Q.ParamByName('name').AsString := BuildName;
     Q.ParamByName('obj').AsString := Req.Objective;
     Q.ParamByName('score').AsFloat := Sc.Total;
@@ -765,7 +756,7 @@ begin
     Q.ParamByName('skill').AsFloat := Sc.SkillPart;
     Q.ParamByName('util').AsFloat := Sc.UtilPart;
     Q.ParamByName('notes').AsString := '';
-    if Req.Objective = 'reference' then
+    if FromReference then
       Q.ParamByName('src').AsString := 'reference'
     else
       Q.ParamByName('src').AsString := 'inventory';
@@ -779,6 +770,9 @@ begin
     Q.ParamByName('ws').AsFloat := Req.WSkill;
     Q.ParamByName('wu').AsFloat := Req.WUtil;
     Q.ParamByName('sum').AsString := SummaryText(Sc);
+    Q.ParamByName('mods').AsBoolean := Req.UseBestWeaponMods;
+    Q.ParamByName('hs').AsInteger := Req.HeadshotCapPct;
+    Q.ParamByName('nosyn').AsBoolean := Req.NoSynergy;
     Q.Open;
     Result := Q.Fields[0].AsInteger;
     Q.Close;
@@ -794,9 +788,6 @@ begin
     raise;
   end;
   Q.Free;
-  SlotName := '';
-  It := EmptyItem;
-  Has := False;
 end;
 
 procedure DeleteBuild(Session: TDbSession; BuildId: Integer);
@@ -818,6 +809,28 @@ begin
     raise;
   end;
   Q.Free;
+end;
+
+function BuildNotes(Session: TDbSession; BuildId: Integer): string;
+var
+  Q: TSQLQuery;
+begin
+  Result := '';
+  Session.Start;
+  Q := TSQLQuery.Create(nil);
+  try
+    Q.DataBase := Session.Conn;
+    Q.Transaction := Session.Tran;
+    Q.SQL.Text := 'SELECT notes FROM saved_builds WHERE id = :id';
+    Q.ParamByName('id').AsInteger := BuildId;
+    Q.Open;
+    if not Q.Eof then
+      Result := FieldStr(Q, 'notes');
+    Q.Close;
+    Session.Commit;
+  finally
+    Q.Free;
+  end;
 end;
 
 function ListBuilds(Session: TDbSession): TBuildList;
@@ -873,7 +886,7 @@ begin
     Q.Transaction := Session.Tran;
     Q.SQL.Text :=
       'SELECT name, objective, score, dps_part, tank_part, skill_part, util_part, specialization, ' +
-      'skill_1, skill_2, use_watch, in_group, w_dps, w_tank, w_skill, w_util, summary_text ' +
+      'skill_1, skill_2, use_watch, in_group, w_dps, w_tank, w_skill, w_util, summary_text, use_best_mods, hs_cap, no_synergy ' +
       'FROM saved_builds WHERE id = :id';
     Q.ParamByName('id').AsInteger := BuildId;
     Q.Open;
@@ -892,6 +905,11 @@ begin
     Req.WTank := Q.FieldByName('w_tank').AsFloat;
     Req.WSkill := Q.FieldByName('w_skill').AsFloat;
     Req.WUtil := Q.FieldByName('w_util').AsFloat;
+    Req.UseBestWeaponMods := FieldBool(Q, 'use_best_mods');
+    Req.HeadshotCapPct := Q.FieldByName('hs_cap').AsInteger;
+    Req.NoSynergy := FieldBool(Q, 'no_synergy');
+    { Les builds enregistrés par la 1.0 portaient les poids DPS quel que soit l'objectif. }
+    ApplyObjectivePreset(Req);
     Sc.Total := Q.FieldByName('score').AsFloat;
     Sc.DpsPart := Q.FieldByName('dps_part').AsFloat;
     Sc.TankPart := Q.FieldByName('tank_part').AsFloat;
@@ -956,10 +974,7 @@ begin
       Roll.AttributeId := Q.FieldByName('attribute_id').AsString;
       Roll.Value := Q.FieldByName('value_num').AsFloat;
       if Cat <> nil then
-      begin
-        Roll.StatId := Cat.AttributeById(Roll.AttributeId).StatId;
-        Roll.IsPercent := Cat.AttributeById(Roll.AttributeId).IsPercent;
-      end;
+        Cat.ResolveRoll(Roll);
       Idx := GearSlotIndex(Slot);
       if Idx >= 0 then
       begin

@@ -9,7 +9,8 @@ uses
   {$IFDEF UNIX}
   cthreads,
   {$ENDIF}
-  SysUtils, Interfaces, Forms, uMain, uWizard, uItemEdit, uTextDlg;
+  SysUtils, Interfaces, Forms, uMain, uWizard, uItemEdit, uTextDlg,
+  uGenOptions, uRefine;
 
 procedure Check(const Name: string; Cls: TFormClass; var Ref);
 var
@@ -33,13 +34,19 @@ var
   W: TfrmWizard;
   E: TfrmItemEdit;
   T: TfrmText;
+  G: TfrmGenOptions;
+  R: TfrmRefine;
 begin
   RequireDerivedFormResource := True;
   Application.Initialize;
   Check('TfrmWizard', TfrmWizard, W);
   Check('TfrmItemEdit', TfrmItemEdit, E);
   Check('TfrmText', TfrmText, T);
+  Check('TfrmGenOptions', TfrmGenOptions, G);
+  Check('TfrmRefine', TfrmRefine, R);
   Check('TfrmMain', TfrmMain, frmMain);
+  R.Free;
+  G.Free;
   W.Free;
   E.Free;
   T.Free;
