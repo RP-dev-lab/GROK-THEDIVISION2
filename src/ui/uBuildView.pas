@@ -59,6 +59,8 @@ type
     function RarityText(const It: TItem): string;
     function TalentText(const TalentName: string): string;
     function SlotTag(const Kind: string): string;
+    function SynergyLines(X, Y, W: Integer; const Talent, HeldClass, OtherClass: string): Integer;
+    procedure WeaponClasses(const SlotId: string; out Held, Other: string);
     function StatRow(X, Y, W: Integer; Tone: TStatTone; const ATag, ACaption, Value, MaxText: string): Integer;
     function SectionTitle(X, Y: Integer; const S: string): Integer;
     function ItemCard(X, Y, W, H: Integer; const SlotId: string; const It: TItem; Filled: Boolean): Integer;
@@ -89,7 +91,7 @@ type
 implementation
 
 uses
-  LazUTF8;
+  LazUTF8, uSynergy;
 
 const
   CARD_MIN_W = 230;
@@ -411,6 +413,87 @@ begin
   Result := '';
 end;
 
+{ Classe tenue quand le talent joue : l'arme elle-même pour un talent d'arme,
+  l'arme principale pour un talent d'armure. }
+procedure TBuildView.WeaponClasses(const SlotId: string; out Held, Other: string);
+begin
+  Held := '';
+  Other := '';
+  if SlotId = 'secondary' then
+  begin
+    if FLoadout.HasSecondary then Held := FLoadout.Secondary.WeaponClass;
+    if FLoadout.HasPrimary then Other := FLoadout.Primary.WeaponClass;
+  end
+  else if SlotId = 'sidearm' then
+  begin
+    if FLoadout.HasSidearm then Held := FLoadout.Sidearm.WeaponClass;
+  end
+  else
+  begin
+    if FLoadout.HasPrimary then Held := FLoadout.Primary.WeaponClass;
+    if FLoadout.HasSecondary then Other := FLoadout.Secondary.WeaponClass;
+  end;
+end;
+
+{ Explique en une ou deux lignes si le talent profite du build ou s'il est freiné. }
+function TBuildView.SynergyLines(X, Y, W: Integer; const Talent, HeldClass, OtherClass: string): Integer;
+var
+  Ctx: TSynergyContext;
+  F: Double;
+  Note, Head: string;
+  Lines: TStringList;
+  I, P, Cy: Integer;
+  Col: TColor;
+begin
+  Result := 0;
+  if (Talent = '') or (FCat = nil) or not FScore.SynEnabled then
+    Exit;
+  Ctx := Default(TSynergyContext);
+  Ctx.Enabled := True;
+  Ctx.WeaponClass := HeldClass;
+  Ctx.SecondClass := OtherClass;
+  Ctx.CritChance := FScore.SynCritChance;
+  Ctx.SkillTier := FScore.SynSkillTier;
+  if FScore.SynSources and 1 <> 0 then Include(Ctx.Sources, ssStatus);
+  if FScore.SynSources and 2 <> 0 then Include(Ctx.Sources, ssPulse);
+  if FScore.SynSources and 4 <> 0 then Include(Ctx.Sources, ssBonusArmor);
+  F := SynergyFactor(Talent, Ctx);
+  Note := SynergyNote(Talent, '', Ctx);
+  if Note = '' then
+    Exit;
+  P := Pos(' : ', Note);
+  if P > 0 then
+    Note := Copy(Note, P + 3, MaxInt);
+  if F > 1 then
+  begin
+    Col := RGBToColor(46, 170, 100);
+    Head := Format('▲ ×%s — ', [FormatFloat('0.##', F)]);
+  end
+  else if F <= 0 then
+  begin
+    Col := RGBToColor(220, 70, 60);
+    Head := '✕ ';
+  end
+  else
+  begin
+    Col := RGBToColor(220, 140, 40);
+    Head := Format('▼ ×%s — ', [FormatFloat('0.##', F)]);
+  end;
+  UseFont(8, True, Col);
+  Lines := Wrap(Head + Note, W, 3);
+  try
+    Cy := Y + Px(3);
+    for I := 0 to Lines.Count - 1 do
+    begin
+      Txt(X, Cy, Lines[I]);
+      Inc(Cy, TextH);
+    end;
+  finally
+    Lines.Free;
+  end;
+  Result := Cy - Y;
+end;
+
 { ---------- briques ---------- }
 
 { Ligne d'attribut : pastille de couleur, libellé, valeur (et maximum). }
@@ -470,7 +553,7 @@ var
   Pad, Cy, Bx, I, RowH: Integer;
   Inner: Integer;
   Rare: TColor;
-  Sub, MaxT, RollTag, Desc: string;
+  Sub, MaxT, RollTag, Desc, Held, Other: string;
   Lines: TStringList;
   M: Double;
 begin
@@ -566,6 +649,8 @@ begin
         Lines.Free;
       end;
     end;
+    WeaponClasses(SlotId, Held, Other);
+    Inc(Cy, SynergyLines(X + Pad, Cy, Inner, It.Talent, Held, Other));
   end;
   Inc(Cy, Pad);
   Result := Cy - Y;
@@ -919,7 +1004,7 @@ var
   procedure One(const SlotId: string; const It: TItem);
   var
     K: Integer;
-    Head: string;
+    Head, Held, Other: string;
   begin
     if It.Talent = '' then
       Exit;
@@ -943,6 +1028,8 @@ var
     finally
       Lines.Free;
     end;
+    WeaponClasses(SlotId, Held, Other);
+    Inc(Cy, SynergyLines(X + Pad, Cy, W - 2 * Pad, It.Talent, Held, Other));
     Inc(Cy, Px(10));
   end;
 

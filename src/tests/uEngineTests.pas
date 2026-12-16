@@ -45,6 +45,7 @@ type
     procedure GearAffinityFollowsBrandBonus;
     procedure WeaponFollowsClassBrand;
     procedure ResultsSpanWeaponClasses;
+    procedure ChargedShotSlowsFireRate;
   end;
 
 implementation
@@ -1274,6 +1275,34 @@ begin
         Classes := Classes + Found[I].Loadout.Primary.WeaponClass + '|';
     end;
     AssertTrue('plusieurs classes : ' + Classes, Length(Classes.Split(['|'], TStringSplitOptions.ExcludeEmpty)) >= 2);
+  finally
+    Cat.Free;
+  end;
+end;
+
+{ La charge du Nemesis est un délai avant chaque tir : 50 coups/min avec une
+  seconde de charge deviennent 27,3 coups/min. }
+procedure TEngineTests.ChargedShotSlowsFireRate;
+var
+  Cat: TCatalog;
+  L: TLoadout;
+  Req: TBuildRequest;
+  Plain, Charged: TScore;
+begin
+  Cat := TinyCatalog;
+  try
+    Req := DefaultRequest;
+    Req.UseWatch := False;
+    L := EmptyLoadout;
+    L.Primary := Weapon('Nemesis', 'marksman-rifle', 1, 900000, 50, 5, 3, 0);
+    L.HasPrimary := True;
+    Plain := ScoreLoadout(L, Cat, Req);
+    L.Primary.Talent := 'Electromagnetic Accelerator';
+    Charged := ScoreLoadout(L, Cat, Req);
+    AssertEquals(Plain.BurstDps * (60 / (60 / 50 + 1)) / 50, Charged.BurstDps, 1);
+    AssertTrue(Charged.SustainDps < Plain.SustainDps * 0.75);
+    AssertEquals(1.0, ChargeTime('Electromagnetic Accelerator'), 0.0001);
+    AssertEquals(0.0, ChargeTime('Strained'), 0.0001);
   finally
     Cat.Free;
   end;

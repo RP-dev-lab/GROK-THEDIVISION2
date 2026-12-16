@@ -270,6 +270,12 @@ type
     AmpFactor: Double;
     Lines: array of string;
     ActiveTalents: array of string;
+    { Contexte de synergie (voir uSynergy) : sources codées 1 statut, 2 marquage,
+      4 armure supplémentaire. }
+    SynEnabled: Boolean;
+    SynCritChance: Double;
+    SynSkillTier: Double;
+    SynSources: Integer;
   end;
 
   TDominance = record

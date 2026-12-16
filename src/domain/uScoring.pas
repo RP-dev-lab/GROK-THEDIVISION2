@@ -444,7 +444,7 @@ function WeaponBurstAndSustain(const W: TItem; const Base: TAgg; Cat: TCatalog;
 var
   A: TAgg;
   Chc, Chd, Hsd, HsRate: Double;
-  PerBullet: Double;
+  PerBullet, Rpm: Double;
   OneTalent: TStringList;
 begin
   A := Base;
@@ -476,6 +476,10 @@ begin
     Burst := 0;
     Exit(0);
   end;
+  { Tir chargé (Nemesis) : la charge allonge l'intervalle entre deux tirs. }
+  Rpm := W.Rpm;
+  if ChargeTime(W.Talent) > 0 then
+    Rpm := 60 / (60 / Rpm + ChargeTime(W.Talent));
   PerBullet := W.BaseDamage *
     (1 + AggPct(A, 'weapon-damage') / 100) *
     (1 + AggPct(A, ClassDamageStat(W.WeaponClass)) / 100) *
@@ -485,10 +489,10 @@ begin
     A.Amp *
     (1 + (Chc / 100) * Chd) *
     (1 + Hsd * HsRate);
-  Burst := PerBullet * W.Rpm / 60;
+  Burst := PerBullet * Rpm / 60;
   Result := ComputeSustain(
     W.BaseDamage,
-    W.Rpm * (1 + AggPct(A, 'rate-of-fire') / 100),
+    Rpm * (1 + AggPct(A, 'rate-of-fire') / 100),
     W.Mag * (1 + AggPct(A, 'magazine-size') / 100),
     W.ReloadTime / (1 + AggPct(A, 'reload-speed') / 100),
     AggPct(A, 'weapon-damage') / 100,
@@ -737,6 +741,17 @@ begin
     if HasWeapon then
       Ctx.Sources := Ctx.Sources + TalentSources(Weapon.Talent);
 
+    { Contexte gardé dans le score : la fiche du build explique chaque talent. }
+    Result.SynEnabled := Ctx.Enabled;
+    Result.SynCritChance := Ctx.CritChance;
+    Result.SynSkillTier := Ctx.SkillTier;
+    Result.SynSources := 0;
+    if ssStatus in Ctx.Sources then
+      Result.SynSources := Result.SynSources or 1;
+    if ssPulse in Ctx.Sources then
+      Result.SynSources := Result.SynSources or 2;
+    if ssBonusArmor in Ctx.Sources then
+      Result.SynSources := Result.SynSources or 4;
     for I := 0 to Active.Count - 1 do
       ApplyTalent(A, Cat, Active[I], Active, Req.InGroup, SynergyFactor(Active[I], Ctx));
 

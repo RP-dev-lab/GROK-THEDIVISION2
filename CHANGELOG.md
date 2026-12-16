@@ -7,6 +7,10 @@
   cette classe, au lieu de la meilleure arme brute (souvent le Nemesis).
 - Les résultats proposent d'abord le meilleur build de chaque classe d'arme, puis
   complètent par score : plus de cinq variantes autour de la même arme.
+- Nemesis : la charge (environ 1 s, hypothèse) est comptée comme un délai avant
+  chaque tir et non plus comme un bonus de dégâts. Son DPS baisse d'environ 45 %.
+- Fiche du build : sous chaque talent, une ligne dit s'il profite du build
+  (▲ vert), s'il est freiné (▼ orange) ou sans effet (✕ rouge), et pourquoi.
 
 ## En cours — noms français et builds méta
 
