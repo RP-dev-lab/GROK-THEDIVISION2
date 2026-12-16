@@ -6,7 +6,8 @@ interface
 
 uses
   Classes, SysUtils, Math, Forms, Controls, Graphics, Dialogs, StdCtrls, ExtCtrls,
-  ComCtrls, Grids, Menus, uConfig, uDatabase, uCatalog, uModels, uOptimizer;
+  ComCtrls, Grids, Menus, LCLType, uConfig, uDatabase, uCatalog, uModels, uOptimizer,
+  uBuildView;
 
 type
   TfrmMain = class(TForm)
@@ -57,6 +58,17 @@ type
     btnBuildDelete: TButton;
     pnlGenList: TPanel;
     GenList: TListBox;
+    btnExportImage: TButton;
+    lblGenObjective: TLabel;
+    lblGenSource: TLabel;
+    lblGenSpec: TLabel;
+    lblGenSet: TLabel;
+    lblGenBrand: TLabel;
+    lblGenResults: TLabel;
+    GenTabs: TPageControl;
+    tsGenView: TTabSheet;
+    GenScroll: TScrollBox;
+    tsGenText: TTabSheet;
     GenMemo: TMemo;
     tsSaved: TTabSheet;
     SavedGrid: TStringGrid;
@@ -96,6 +108,9 @@ type
     procedure RefSelect(Sender: TObject);
     procedure GenerateClick(Sender: TObject);
     procedure GenListClick(Sender: TObject);
+    procedure ExportImageClick(Sender: TObject);
+    procedure GenListDrawItem(Control: TWinControl; Index: Integer; ARect: TRect;
+      State: TOwnerDrawState);
     procedure OptionsClick(Sender: TObject);
     procedure RefineClick(Sender: TObject);
     procedure LoadProfileClick(Sender: TObject);
@@ -123,6 +138,9 @@ type
     { Réglages avancés ; les champs de l'écran principal s'y ajoutent à la génération. }
     FOptions: TBuildRequest;
     FResultCount: Integer;
+    { Fiche visuelle du build sélectionné (cartes d'équipement, totaux). }
+    FView: TBuildView;
+    procedure ShowNoBuild(const Lines: string);
     function BuildRequestFromScreen: TBuildRequest;
     procedure ShowOptionsSummary;
     function SelectedObjective: string;
@@ -161,6 +179,15 @@ uses
 
 {$R *.lfm}
 
+function ObjectiveIndex(const Objective: string): Integer;
+begin
+  if Objective = 'tank' then Exit(1);
+  if Objective = 'skill' then Exit(2);
+  if Objective = 'hybrid' then Exit(3);
+  if Objective = 'custom' then Exit(4);
+  Result := 0;
+end;
+
 procedure TfrmMain.FormCreate(Sender: TObject);
 begin
   Dark := False;
@@ -171,6 +198,12 @@ begin
   FOptions.WUtil := 0.2;
   FOptions.MinDifference := 1;
   FResultCount := 5;
+  FView := TBuildView.Create(Self);
+  FView.Parent := GenScroll;
+  FView.Align := alTop;
+  ShowNoBuild('Aucun build pour l''instant.' + LineEnding +
+    'Choisissez un objectif et vos contraintes, puis cliquez sur « Générer ». ' +
+    'Le build sélectionné à gauche s''affiche ici, pièce par pièce, avec ses totaux.');
   ShowOptionsSummary;
   SetupGrids;
   Cfg := TAppConfig.Create;
@@ -296,6 +329,117 @@ begin
     GenMemo.Lines.EndUpdate;
   end;
   GenMemo.SelStart := 0;
+  FView.ShowBuild(Cat, LastResults[Index].Loadout, LastResults[Index].Score, FLastReq,
+    Format('Build n°%d — %s', [Index + 1, GenObjective.Items[ObjectiveIndex(FLastReq.Objective)]]),
+    LastResults[Index].SkillReason);
+  GenScroll.VertScrollBar.Position := 0;
+end;
+
+{ Enregistre la fiche affichée en PNG, pour la partager. }
+procedure TfrmMain.ExportImageClick(Sender: TObject);
+var
+  Dialog: TSaveDialog;
+begin
+  if not FView.HasBuild then
+  begin
+    ShowMessage('Générez puis sélectionnez un build à exporter.');
+    Exit;
+  end;
+  Dialog := TSaveDialog.Create(Self);
+  try
+    Dialog.Title := 'Exporter la fiche du build';
+    Dialog.Filter := 'Image PNG|*.png';
+    Dialog.DefaultExt := 'png';
+    Dialog.FileName := Format('build-%d.png', [GenList.ItemIndex + 1]);
+    Dialog.Options := Dialog.Options + [ofOverwritePrompt];
+    if not Dialog.Execute then
+      Exit;
+    if FView.SaveToPng(Dialog.FileName, Max(1200, FView.Width)) then
+      SetStatus('Fiche exportée : ' + Dialog.FileName);
+  finally
+    Dialog.Free;
+  end;
+end;
+
+procedure TfrmMain.ShowNoBuild(const Lines: string);
+begin
+  FView.ShowEmpty(Lines);
+  GenScroll.VertScrollBar.Position := 0;
+end;
+
+{ Liste des résultats : rang, score, cœurs et pièces maîtresses sur deux lignes. }
+procedure TfrmMain.GenListDrawItem(Control: TWinControl; Index: Integer; ARect: TRect;
+  State: TOwnerDrawState);
+const
+  CoreRgb: array[0..2] of array[0..2] of Byte = ((222, 64, 64), (56, 132, 232), (232, 182, 36));
+var
+  C: TCanvas;
+  Line1, Line2, S: string;
+  X, Y, I, Chip: Integer;
+  Cores: array[0..2] of Integer;
+  Muted: TColor;
+begin
+  C := GenList.Canvas;
+  if odSelected in State then
+  begin
+    C.Brush.Color := clHighlight;
+    C.Font.Color := clHighlightText;
+    Muted := clHighlightText;
+  end
+  else
+  begin
+    C.Brush.Color := GenList.Color;
+    C.Font.Color := GenList.Font.Color;
+    if Dark then
+      Muted := uTheme.ColMuted
+    else
+      Muted := clGrayText;
+  end;
+  C.FillRect(ARect);
+  if (Index < 0) or (Index > High(LastResults)) then
+  begin
+    if (Index >= 0) and (Index < GenList.Count) then
+      C.TextOut(ARect.Left + 6, ARect.Top + 4, GenList.Items[Index]);
+    Exit;
+  end;
+  with LastResults[Index] do
+  begin
+    Line1 := Format('#%d   %s', [Index + 1, FormatFloat('0.0', Score.Total)]);
+    Line2 := Cat.Localized(Loadout.Slots[GS_CHEST].Name, Loadout.Slots[GS_CHEST].NameFr);
+    if Loadout.HasPrimary then
+      Line2 := Line2 + ' · ' + Cat.Localized(Loadout.Primary.Name, Loadout.Primary.NameFr);
+    Cores[0] := Score.RedCores;
+    Cores[1] := Score.BlueCores;
+    Cores[2] := Score.YellowCores;
+  end;
+  X := ARect.Left + 8;
+  Y := ARect.Top + 6;
+  C.Brush.Style := bsClear;
+  C.Font.Style := [fsBold];
+  C.TextOut(X, Y, Line1);
+  C.Font.Style := [];
+  { pastilles des cœurs, alignées à droite }
+  Chip := C.TextHeight('0') + 2;
+  X := ARect.Right - 8;
+  for I := 2 downto 0 do
+  begin
+    S := IntToStr(Cores[I]);
+    Dec(X, Chip + 4);
+    C.Brush.Style := bsSolid;
+    C.Brush.Color := RGBToColor(CoreRgb[I][0], CoreRgb[I][1], CoreRgb[I][2]);
+    C.Pen.Color := C.Brush.Color;
+    C.Rectangle(X, Y, X + Chip + 2, Y + Chip);
+    C.Brush.Style := bsClear;
+    C.Font.Color := clWhite;
+    C.Font.Style := [fsBold];
+    C.TextOut(X + (Chip + 2 - C.TextWidth(S)) div 2, Y + 1, S);
+    Dec(X, 2);
+  end;
+  C.Font.Style := [];
+  C.Font.Color := Muted;
+  C.Brush.Style := bsClear;
+  C.TextRect(Rect(ARect.Left + 8, Y + Chip + 4, ARect.Right - 6, ARect.Bottom - 2),
+    ARect.Left + 8, Y + Chip + 4, Line2);
 end;
 
 procedure TfrmMain.DescribeBonuses(Dest: TStrings; const OwnerKind, OwnerId: string);
@@ -339,6 +483,11 @@ end;
 procedure TfrmMain.ApplyLook;
 begin
   ApplyTheme(Self, Dark);
+  if FView <> nil then
+  begin
+    FView.Dark := Dark;
+    GenScroll.Color := FView.Color;
+  end;
   miTheme.Checked := Dark;
   if Cfg <> nil then
   begin
@@ -1091,6 +1240,8 @@ begin
     LastResults := Optimize(Cat, FLastPool, Req, FResultCount, @OptimizeProgress);
     GenList.Clear;
     GenMemo.Clear;
+    if Length(LastResults) > 0 then
+      GenTabs.ActivePage := tsGenView;
     for I := 0 to High(LastResults) do
       GenList.Items.Add(ResultCaption(I));
     if Length(LastResults) > 0 then
@@ -1111,6 +1262,7 @@ begin
       end;
       if not FLastFromReference then
         GenMemo.Lines.Add('La source est votre inventaire : ajoutez des pièces, ou choisissez « Base complète (cible) ».');
+      ShowNoBuild(GenMemo.Lines.Text);
       SetStatus('Aucun build.');
     end;
   finally

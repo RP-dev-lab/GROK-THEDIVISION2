@@ -21,7 +21,7 @@ Le programme est découpé en trois couches. L'interface ne calcule pas les buil
 
 ## Interface (`src/ui`)
 
-Formulaires LCL (fichiers `.lfm`, libellés français) : accueil, inventaire, référence, générateur, builds, comparaison, assistant. Le thème par défaut est le gris système ; le thème sombre est optionnel. La langue des noms de pièces (`en` / `fr`) est dans `division2.ini`.
+Formulaires LCL (fichiers `.lfm`, libellés français) : accueil, inventaire, référence, générateur, builds, comparaison, assistant. `uBuildView` dessine la fiche d'un build généré (cartes d'équipement et d'armes, totaux, bonus, talents) et l'exporte en PNG. Le thème par défaut est le gris système ; le thème sombre est optionnel. La langue des noms de pièces (`en` / `fr`) est dans `division2.ini`.
 
 ## Programmes
 

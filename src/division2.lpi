@@ -77,6 +77,10 @@
         <ResourceBaseClass Value="Form"/>
       </Unit>
       <Unit>
+        <Filename Value="ui/uBuildView.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="data/uProfile.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
