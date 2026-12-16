@@ -5,7 +5,7 @@ unit uItemEdit;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, ExtCtrls,
+  Classes, SysUtils, Math, Forms, Controls, Graphics, Dialogs, StdCtrls, ExtCtrls,
   uModels, uCatalog;
 
 type
@@ -73,6 +73,10 @@ type
     procedure RefillList;
     procedure BuildRolls(const Template: TItem);
     procedure ApplyExisting;
+    procedure RollChanged(Sender: TObject);
+    procedure ValidateClose(Sender: TObject; var CanClose: Boolean);
+    function RollRange(SlotN: Integer; out MinV, MaxV: Double): Boolean;
+    procedure UpdateRollHint(SlotN: Integer);
   public
     destructor Destroy; override;
     function Execute(ACat: TCatalog; var Item: TItem; Creating: Boolean): Boolean;
@@ -130,6 +134,112 @@ begin
   finally
     Dlg.Free;
   end;
+end;
+
+function TfrmItemEdit.RollRange(SlotN: Integer; out MinV, MaxV: Double): Boolean;
+var
+  Attr: TAttributeInfo;
+  GM: TGearModInfo;
+  Id: string;
+begin
+  MinV := 0;
+  MaxV := 0;
+  Id := RollId(SlotN);
+  Attr := FCat.AttributeById(Id);
+  if Attr.Id <> '' then
+  begin
+    MinV := Attr.RangeMin;
+    MaxV := Attr.RangeMax;
+  end
+  else
+  begin
+    GM := FCat.GearModById(Id);
+    if GM.Id <> '' then
+    begin
+      MinV := GM.RangeMin;
+      MaxV := GM.RangeMax;
+    end;
+  end;
+  Result := MaxV > 0;
+end;
+
+procedure TfrmItemEdit.UpdateRollHint(SlotN: Integer);
+var
+  MinV, MaxV: Double;
+begin
+  if RollRange(SlotN, MinV, MaxV) then
+    RollEdit(SlotN).Hint := 'De ' + FormatFloat('0.##', MinV) + ' à ' + FormatFloat('0.##', MaxV)
+  else
+    RollEdit(SlotN).Hint := '';
+  RollEdit(SlotN).TextHint := RollEdit(SlotN).Hint;
+  RollEdit(SlotN).ShowHint := True;
+end;
+
+{ Changer d'attribut propose le maximum du nouvel attribut. }
+procedure TfrmItemEdit.RollChanged(Sender: TObject);
+var
+  SlotN: Integer;
+  MinV, MaxV: Double;
+begin
+  for SlotN := 1 to 9 do
+    if Sender = RollCombo(SlotN) then
+    begin
+      if RollRange(SlotN, MinV, MaxV) then
+        RollEdit(SlotN).Text := FloatToStr(MaxV);
+      UpdateRollHint(SlotN);
+    end;
+end;
+
+procedure TfrmItemEdit.ValidateClose(Sender: TObject; var CanClose: Boolean);
+var
+  SlotN: Integer;
+  V, MinV, MaxV: Double;
+  Pct: Boolean;
+begin
+  CanClose := True;
+  if ModalResult <> mrOk then
+    Exit;
+  if FCreating and (lbItems.ItemIndex < 0) then
+  begin
+    ShowMessage('Choisissez une pièce de la base de référence.');
+    CanClose := False;
+    Exit;
+  end;
+  if StrToIntDef(Trim(edQty.Text), 0) < 1 then
+  begin
+    ShowMessage('La quantité doit être un nombre entier, au moins 1.');
+    CanClose := False;
+    Exit;
+  end;
+  for SlotN := 1 to 9 do
+  begin
+    if not FRollUsed[SlotN] or (RollCombo(SlotN).Text = '') then
+      Continue;
+    if not TryParseNumber(RollEdit(SlotN).Text, V, Pct) or (V < 0) then
+    begin
+      ShowMessage('Valeur non numérique : ' + RollLabel(SlotN).Caption + ' (' + RollCombo(SlotN).Text + ').');
+      CanClose := False;
+      Exit;
+    end;
+    { Un jet au-dessus du maximum connu est possible après une mise à jour du jeu :
+      on demande confirmation au lieu de refuser. }
+    if RollRange(SlotN, MinV, MaxV) and (V > MaxV + 0.001) then
+      if MessageDlg(RollCombo(SlotN).Text + ' : ' + FormatFloat('0.##', V) +
+        ' dépasse le maximum connu (' + FormatFloat('0.##', MaxV) + '). Garder cette valeur ?',
+        mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+      begin
+        CanClose := False;
+        Exit;
+      end;
+  end;
+end;
+
+function SlotKindCaption(const Kind: string): string;
+begin
+  if Kind = 'core' then Exit('Cœur');
+  if Kind = 'minor' then Exit('Attribut');
+  if Kind = 'mod' then Exit('Mod');
+  Result := Kind;
 end;
 
 function TfrmItemEdit.RollLabel(Index: Integer): TLabel;
@@ -199,8 +309,6 @@ begin
          not NameMatches(Needle, It.BrandName, It.BrandNameFr) and
          not NameMatches(Needle, It.SetName, It.SetNameFr) then
         Continue;
-      if N >= 100 then
-        Break;
       SetLength(FCandidates, N + 1);
       FCandidates[N] := It;
       lbItems.Items.Add(FCat.Localized(It.Name, It.NameFr) + ' — ' + FrSlot(It.Slot));
@@ -208,8 +316,6 @@ begin
     end;
     for I := 0 to High(FCat.Weapons) do
     begin
-      if N >= 160 then
-        Break;
       It := FCat.Weapons[I];
       if not NameMatches(Needle, It.Name, It.NameFr) then
         Continue;
@@ -280,7 +386,7 @@ begin
       FRollKind[SlotN] := Template.Specs[S].Kind;
       FRollIndex[SlotN] := Template.Specs[S].Index;
       RollLabel(SlotN).Visible := True;
-      RollLabel(SlotN).Caption := Template.Specs[S].Kind + ' ' + IntToStr(Template.Specs[S].Index);
+      RollLabel(SlotN).Caption := SlotKindCaption(Template.Specs[S].Kind) + ' ' + IntToStr(Template.Specs[S].Index);
       Combo := RollCombo(SlotN);
       Edit := RollEdit(SlotN);
       Combo.Visible := True;
@@ -310,7 +416,10 @@ begin
           Combo.Items.Add(FCat.StatCaption(FCat.GearMods[I].StatId));
         end;
         if Combo.Items.Count > 0 then
+        begin
           Combo.ItemIndex := 0;
+          Edit.Text := FloatToStr(FCat.GearMods[0].RangeMax);
+        end;
       end
       else if Mode = 'type' then
       begin
@@ -322,10 +431,14 @@ begin
         end;
         if Combo.Items.Count > 0 then
         begin
+          { Deux emplacements d'attribut ne portent pas le même : on propose le suivant. }
           Combo.ItemIndex := 0;
-          Edit.Text := FloatToStr(FCat.AttributeById(FRollIds[SlotN][0]).RangeMax);
+          if (Template.Specs[S].Kind = 'minor') and (Template.Specs[S].Index > 1) then
+            Combo.ItemIndex := Min(Template.Specs[S].Index - 1, Combo.Items.Count - 1);
+          Edit.Text := FloatToStr(FCat.AttributeById(FRollIds[SlotN][Combo.ItemIndex]).RangeMax);
         end;
       end;
+      UpdateRollHint(SlotN);
     end;
   end;
   if Template.Talent <> '' then
@@ -352,11 +465,17 @@ begin
           if Combo.ItemIndex < 0 then
             Combo.Text := FSource.Rolls[J].AttributeId;
           RollEdit(SlotN).Text := FloatToStr(FSource.Rolls[J].Value);
+          UpdateRollHint(SlotN);
         end;
 end;
 
 procedure TfrmItemEdit.FormShow(Sender: TObject);
+var
+  SlotN: Integer;
 begin
+  OnCloseQuery := @ValidateClose;
+  for SlotN := 1 to 9 do
+    RollCombo(SlotN).OnChange := @RollChanged;
   edSearch.Text := FSource.Name;
   edQty.Text := IntToStr(FSource.Quantity);
   cbFav.Checked := FSource.Favourite;
@@ -393,8 +512,8 @@ var
   SlotN: Integer;
   Chosen: TItem;
   Roll: TRoll;
-  Attr: TAttributeInfo;
   SavedUid: Integer;
+  Pct: Boolean;
 begin
   Result := False;
   PrepareKeys;
@@ -407,10 +526,7 @@ begin
   if Creating then
   begin
     if lbItems.ItemIndex < 0 then
-    begin
-      ShowMessage('Choisissez une pièce de la base de référence.');
       Exit;
-    end;
     Chosen := FCandidates[lbItems.ItemIndex];
     Chosen.Uid := 0;
   end
@@ -440,18 +556,10 @@ begin
     Roll.SlotKind := FRollKind[SlotN];
     Roll.SlotIndex := FRollIndex[SlotN];
     Roll.AttributeId := RollId(SlotN);
-    Roll.Value := StrToFloatDef(StringReplace(RollEdit(SlotN).Text, ',', '.', [rfReplaceAll]), 0);
-    Attr := FCat.AttributeById(Roll.AttributeId);
-    if Attr.Id <> '' then
-    begin
-      Roll.StatId := Attr.StatId;
-      Roll.IsPercent := Attr.IsPercent;
-    end
-    else
-    begin
-      Roll.StatId := Roll.AttributeId;
-      Roll.IsPercent := True;
-    end;
+    if not TryParseNumber(RollEdit(SlotN).Text, Roll.Value, Pct) then
+      Roll.Value := 0;
+    Roll.IsPercent := True;
+    FCat.ResolveRoll(Roll);
     SetLength(Item.Rolls, Length(Item.Rolls) + 1);
     Item.Rolls[High(Item.Rolls)] := Roll;
   end;

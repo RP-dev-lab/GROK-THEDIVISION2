@@ -5,7 +5,7 @@ unit uScoring;
 interface
 
 uses
-  Classes, SysUtils, Math, uModels, uCatalog;
+  Classes, SysUtils, Math, uModels, uCatalog, uSynergy;
 
 type
   TAgg = record
@@ -21,7 +21,10 @@ type
 function HeadshotRate(const WeaponClass: string): Double;
 function ComputeSustain(BaseDamage, Rpm, MagSize, ReloadTime, Wd, Wtd, Dtoc, Dta, Dth,
   Amp, Chc, Chd, Hsd, HsRate: Double): Double;
-function ScoreLoadout(const L: TLoadout; Cat: TCatalog; const Req: TBuildRequest): TScore;
+{ WithLines = False évite de composer le texte explicatif : la recherche de
+  builds évalue des dizaines de milliers de combinaisons et ne lit que le score. }
+function ScoreLoadout(const L: TLoadout; Cat: TCatalog; const Req: TBuildRequest;
+  WithLines: Boolean = True): TScore;
 function MeasureStat(const L: TLoadout; Cat: TCatalog; const Req: TBuildRequest;
   const StatId: string; out Pct, Flat: Double): Boolean;
 function TalentIsActive(const Sc: TScore; const Name: string): Boolean;
@@ -314,7 +317,7 @@ begin
 end;
 
 procedure ApplyTalent(var A: TAgg; Cat: TCatalog; const TalentName: string;
-  Active: TStringList; InGroup: Boolean);
+  Active: TStringList; InGroup: Boolean; Factor: Double);
 var
   Bag: TEffectBag;
   Mods: TModBag;
@@ -344,7 +347,7 @@ begin
           ScaleU := ScaleU * Mods.Items[K].ScaleUptime;
         end;
     end;
-    Uptime := E.Uptime * ScaleU;
+    Uptime := E.Uptime * ScaleU * Factor;
     if Uptime > 1 then
       Uptime := 1;
     if Uptime < 0 then
@@ -386,6 +389,8 @@ var
   Value: Double;
   Covered: Boolean;
   BestWeight, W: Double;
+  Key: string;
+  Cached: Integer;
 begin
   if not Req.UseBestWeaponMods then
     Exit;
@@ -403,18 +408,27 @@ begin
     ParseSlotSpec(It.Specs[S].Spec, Mode, Ident, HasValue, Value, Pct, Excl);
     if Mode <> 'type' then
       Continue;
-    Best := -1;
-    BestWeight := 0;
-    for M := 0 to High(Cat.WeaponMods) do
-      if (Cat.WeaponMods[M].StatId <> '') and HasToken(Cat.WeaponMods[M].Compatibility, Ident) then
-      begin
-        W := StatPreference(Req, Cat.WeaponMods[M].StatId) * Cat.WeaponMods[M].Amount;
-        if W > BestWeight then
+    Key := Ident + '#' + IntToStr(Round(Req.WDps * 1000)) + ',' +
+      IntToStr(Round(Req.WTank * 1000)) + ',' + IntToStr(Round(Req.WSkill * 1000));
+    Cached := Cat.ModChoices.IndexOf(Key);
+    if Cached >= 0 then
+      Best := PtrInt(Cat.ModChoices.Objects[Cached])
+    else
+    begin
+      Best := -1;
+      BestWeight := 0;
+      for M := 0 to High(Cat.WeaponMods) do
+        if (Cat.WeaponMods[M].StatId <> '') and HasToken(Cat.WeaponMods[M].Compatibility, Ident) then
         begin
-          BestWeight := W;
-          Best := M;
+          W := StatPreference(Req, Cat.WeaponMods[M].StatId) * Cat.WeaponMods[M].Amount;
+          if W > BestWeight then
+          begin
+            BestWeight := W;
+            Best := M;
+          end;
         end;
-      end;
+      Cat.ModChoices.AddObject(Key, TObject(PtrInt(Best)));
+    end;
     if Best >= 0 then
     begin
       if Cat.WeaponMods[Best].IsPercent then
@@ -426,7 +440,7 @@ begin
 end;
 
 function WeaponBurstAndSustain(const W: TItem; const Base: TAgg; Cat: TCatalog;
-  const Req: TBuildRequest; out Burst: Double): Double;
+  const Req: TBuildRequest; const Ctx: TSynergyContext; out Burst: Double): Double;
 var
   A: TAgg;
   Chc, Chd, Hsd, HsRate: Double;
@@ -442,7 +456,7 @@ begin
     OneTalent := TStringList.Create;
     try
       OneTalent.Add(W.Talent);
-      ApplyTalent(A, Cat, W.Talent, OneTalent, Req.InGroup);
+      ApplyTalent(A, Cat, W.Talent, OneTalent, Req.InGroup, SynergyFactor(W.Talent, Ctx));
     finally
       OneTalent.Free;
     end;
@@ -454,6 +468,8 @@ begin
     Chc := 0;
   Chd := (25 + AggPct(A, 'critical-hit-damage')) / 100;
   HsRate := HeadshotRate(W.WeaponClass);
+  if Req.HeadshotCapPct > 0 then
+    HsRate := Min(HsRate, Req.HeadshotCapPct / 100);
   Hsd := (W.BaseHsd + AggPct(A, 'headshot-damage')) / 100;
   if (W.BaseDamage <= 0) or (W.Rpm <= 1) or (W.Mag <= 0) then
   begin
@@ -517,7 +533,15 @@ begin
         end;
 end;
 
-function ScoreLoadout(const L: TLoadout; Cat: TCatalog; const Req: TBuildRequest): TScore;
+function NameIsClassDamage(const Stat: string): Boolean;
+begin
+  Result := (Stat = 'assault-rifle-damage') or (Stat = 'lmg-damage') or
+    (Stat = 'smg-damage') or (Stat = 'rifle-damage') or
+    (Stat = 'marksman-rifle-damage') or (Stat = 'shotgun-damage');
+end;
+
+function ScoreLoadout(const L: TLoadout; Cat: TCatalog; const Req: TBuildRequest;
+  WithLines: Boolean): TScore;
 var
   A: TAgg;
   I, P: Integer;
@@ -535,6 +559,9 @@ var
   HasWeapon: Boolean;
   Burst: Double;
   RegenFlat, Hazard, EffArmor: Double;
+  Ctx: TSynergyContext;
+  Note: string;
+  S: Integer;
 begin
   Result := Default(TScore);
   if Cat = nil then
@@ -582,7 +609,7 @@ begin
             if B.TalentName <> '' then
               AddTalent(Active, B.TalentName);
             if (Brand.Name <> '') and (B.StatId <> '') then
-              AddLine(Result, Format('%d pièces %s : +%s %s',
+              if WithLines then AddLine(Result, Format('%d pièce(s) %s : +%s %s',
                 [B.Pieces, Cat.Localized(Brand.Name, Brand.NameFr),
                  FormatFloat('0.##', B.Amount), Cat.StatCaption(B.StatId)]));
           end;
@@ -607,7 +634,7 @@ begin
               else
                 AggAddFlat(A, B.StatId, B.Amount);
               if Info.Name <> '' then
-                AddLine(Result, Format('%d pièces %s : +%s %s',
+                if WithLines then AddLine(Result, Format('%d pièce(s) %s : +%s %s',
                   [B.Pieces, Cat.Localized(Info.Name, Info.NameFr),
                    FormatFloat('0.##', B.Amount), Cat.StatCaption(B.StatId)]));
             end;
@@ -616,21 +643,18 @@ begin
       if (Count >= 4) and (Info.Talent4 <> '') then
       begin
         AddTalent(Active, Info.Talent4);
-        AddLine(Result, Format('4 pièces %s : %s',
+        if WithLines then AddLine(Result, Format('4 pièces %s : %s',
           [Cat.Localized(Info.Name, Info.NameFr), Cat.TalentCaption(Info.Talent4)]));
       end;
     end;
 
     if NinjaActive(L) then
-      AddLine(Result, 'NinjaBike : +1 pièce pour chaque marque et ensemble porté.');
+      if WithLines then AddLine(Result, 'NinjaBike : +1 pièce pour chaque marque et ensemble porté.');
 
     for I := 0 to 5 do
       if L.Filled[I] and (L.Slots[I].Talent <> '') then
-        AddLine(Result, FrSlot(GEAR_SLOT_IDS[I]) + ' : ' +
+        if WithLines then AddLine(Result, FrSlot(GEAR_SLOT_IDS[I]) + ' : ' +
           Cat.TalentCaption(L.Slots[I].Talent));
-
-    for I := 0 to Active.Count - 1 do
-      ApplyTalent(A, Cat, Active[I], Active, Req.InGroup);
 
     CountCores(L, RedN, BlueN, YellowN, RedSum, BlueSum);
     Result.RedCores := RedN;
@@ -653,7 +677,7 @@ begin
       AggAddPct(A, 'weapon-damage', Share * WdOne * (BlueN + YellowN));
       AggAddFlat(A, 'armor', Share * ArmOne * (RedN + YellowN));
       AggAddPct(A, 'skill-efficiency', Share * 15 * (RedN + YellowN));
-      AddLine(Result, Format('Core Exercise : %.0f %% des autres cœurs.', [Share * 100]));
+      if WithLines then AddLine(Result, Format('Core Exercise : %.0f %% des autres cœurs.', [Share * 100]));
     end;
 
     if Req.UseWatch then
@@ -678,10 +702,43 @@ begin
             AggAddPct(A, Cat.SpecPassives[P].StatId, Cat.SpecPassives[P].Amount)
           else
             AggAddFlat(A, Cat.SpecPassives[P].StatId, Cat.SpecPassives[P].Amount);
-          AddLine(Result, 'Spécialisation ' + Req.Specialization + ' : +' +
+          if WithLines then AddLine(Result, 'Spécialisation ' + Req.Specialization + ' : +' +
             FormatFloat('0.##', Cat.SpecPassives[P].Amount) + ' ' +
             Cat.StatCaption(Cat.SpecPassives[P].StatId));
         end;
+
+    HasWeapon := False;
+    Weapon := EmptyItem;
+    if L.HasPrimary and (L.Primary.Kind = 'weapon') then
+    begin
+      Weapon := L.Primary;
+      HasWeapon := True;
+    end
+    else if L.HasSecondary and (L.Secondary.Kind = 'weapon') then
+    begin
+      Weapon := L.Secondary;
+      HasWeapon := True;
+    end;
+    { Contexte de synergie : ce que le reste du build apporte aux talents. }
+    Ctx := Default(TSynergyContext);
+    Ctx.Enabled := not Req.NoSynergy;
+    if HasWeapon then
+      Ctx.WeaponClass := Weapon.WeaponClass;
+    if L.HasPrimary and L.HasSecondary then
+      Ctx.SecondClass := L.Secondary.WeaponClass;
+    Ctx.CritChance := AggPct(A, 'critical-hit-chance');
+    if HasWeapon then
+      for I := 0 to High(Weapon.Rolls) do
+        if Weapon.Rolls[I].StatId = 'critical-hit-chance' then
+          Ctx.CritChance := Ctx.CritChance + Weapon.Rolls[I].Value;
+    Ctx.SkillTier := AggFlat(A, 'skill-tier');
+    for I := 0 to Active.Count - 1 do
+      Ctx.Sources := Ctx.Sources + TalentSources(Active[I]);
+    if HasWeapon then
+      Ctx.Sources := Ctx.Sources + TalentSources(Weapon.Talent);
+
+    for I := 0 to Active.Count - 1 do
+      ApplyTalent(A, Cat, Active[I], Active, Req.InGroup, SynergyFactor(Active[I], Ctx));
 
     Tier := AggFlat(A, 'skill-tier');
     if Tier > 6 then
@@ -720,22 +777,13 @@ begin
       (1 + AggPct(A, 'explosive-damage') / 200) * 6;
     Result.UtilPart := A.Util;
 
-    HasWeapon := False;
-    Weapon := EmptyItem;
-    if L.HasPrimary and (L.Primary.Kind = 'weapon') then
-    begin
-      Weapon := L.Primary;
-      HasWeapon := True;
-    end
-    else if L.HasSecondary and (L.Secondary.Kind = 'weapon') then
-    begin
-      Weapon := L.Secondary;
-      HasWeapon := True;
-    end;
     if HasWeapon then
     begin
-      Result.SustainDps := WeaponBurstAndSustain(Weapon, A, Cat, Req, Burst);
+      Result.SustainDps := WeaponBurstAndSustain(Weapon, A, Cat, Req, Ctx, Burst);
       Result.BurstDps := Burst;
+    end;
+    if HasWeapon and WithLines then
+    begin
       if Weapon.Talent <> '' then
         AddLine(Result, 'Arme : ' + Cat.Localized(Weapon.Name, Weapon.NameFr) +
           ' (' + Cat.TalentCaption(Weapon.Talent) + ')')
@@ -746,15 +794,42 @@ begin
     Result.Total := Req.WDps * Result.DpsPart + Req.WTank * Result.TankPart +
       Req.WSkill * Result.SkillPart + Req.WUtil * Result.UtilPart;
 
+    if WithLines and Ctx.Enabled then
+    begin
+      for I := 0 to Active.Count - 1 do
+      begin
+        Note := SynergyNote(Active[I], Cat.TalentCaption(Active[I]), Ctx);
+        if Note <> '' then
+          AddLine(Result, 'Synergie — ' + Note);
+      end;
+      if HasWeapon then
+      begin
+        Note := SynergyNote(Weapon.Talent, Cat.TalentCaption(Weapon.Talent), Ctx);
+        if Note <> '' then
+          AddLine(Result, 'Synergie — ' + Note);
+      end;
+      if Ctx.CritChance > 60.05 then
+        AddLine(Result, Format('Attention : %.1f %% de chance de critique au-delà du plafond de 60 %% sont perdus.',
+          [Ctx.CritChance - 60]));
+      { Un bonus de classe ne sert qu'à l'arme correspondante. }
+      for S := 0 to High(A.Names) do
+        if (A.Pct[S] > 0) and (Pos('-damage', A.Names[S]) > 0) and
+           NameIsClassDamage(A.Names[S]) and
+           (A.Names[S] <> ClassDamageStat(Ctx.WeaponClass)) and
+           (A.Names[S] <> ClassDamageStat(Ctx.SecondClass)) then
+          AddLine(Result, Format('Attention : +%.1f %% de %s inutilisés avec vos armes principales.',
+            [A.Pct[S], Cat.StatCaption(A.Names[S])]));
+    end;
+
     SetLength(Result.ActiveTalents, Active.Count);
     for I := 0 to Active.Count - 1 do
       Result.ActiveTalents[I] := Active[I];
 
-    AddLine(Result, Format('Cœurs : %d rouge, %d bleu, %d jaune. Palier de compétence %.1f.',
+    if WithLines then AddLine(Result, Format('Cœurs : %d rouge, %d bleu, %d jaune. Palier de compétence %.1f.',
       [RedN, BlueN, YellowN, Tier]));
-    AddLine(Result, Format('Dégâts d''arme %.1f %%. Critique %.1f %% / %.1f %%. Armure %.0f.',
+    if WithLines then AddLine(Result, Format('Dégâts d''arme %.1f %%. Critique %.1f %% / %.1f %%. Armure %.0f.',
       [Result.WeaponDamage, Result.CritChance, Result.CritDamage, Result.Armor]));
-    AddLine(Result, Format('DPS soutenu %.0f. Score %.2f (DPS %.1f, tank %.1f, skill %.1f, utilité %.1f).',
+    if WithLines then AddLine(Result, Format('DPS soutenu %.0f. Score %.2f (DPS %.1f, tank %.1f, skill %.1f, utilité %.1f).',
       [Result.SustainDps, Result.Total, Result.DpsPart, Result.TankPart, Result.SkillPart, Result.UtilPart]));
   finally
     SeenBrand.Free;

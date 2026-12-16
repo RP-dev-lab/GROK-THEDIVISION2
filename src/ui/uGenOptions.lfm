@@ -1,0 +1,75 @@
+object frmGenOptions: TfrmGenOptions
+  Left = 180
+  Height = 560
+  Top = 90
+  Width = 980
+  Caption = 'Réglages avancés du générateur'
+  ClientHeight = 560
+  ClientWidth = 980
+  Position = poMainFormCenter
+  OnCloseQuery = FormCloseQuery
+  OnCreate = FormCreate
+  OnDestroy = FormDestroy
+  LCLVersion = '3.0.0.0'
+  object Pages: TPageControl
+    Left = 0
+    Height = 512
+    Top = 0
+    Width = 980
+    ActivePage = tsPieces
+    Align = alClient
+    TabOrder = 0
+    object tsPieces: TTabSheet
+      Caption = 'Pièces et armes'
+    end
+    object tsRules: TTabSheet
+      Caption = 'Contraintes'
+    end
+    object tsExclude: TTabSheet
+      Caption = 'Exclusions'
+    end
+    object tsModel: TTabSheet
+      Caption = 'Calcul et résultats'
+    end
+  end
+  object pnlButtons: TPanel
+    Left = 0
+    Height = 48
+    Top = 512
+    Width = 980
+    Align = alBottom
+    BevelOuter = bvNone
+    ClientHeight = 48
+    ClientWidth = 980
+    TabOrder = 1
+    object btnReset: TButton
+      Left = 10
+      Height = 28
+      Top = 10
+      Width = 150
+      Caption = 'Réinitialiser'
+      OnClick = ResetClick
+      TabOrder = 0
+    end
+    object btnOk: TButton
+      Left = 700
+      Height = 28
+      Top = 10
+      Width = 130
+      Caption = 'OK'
+      Default = True
+      ModalResult = 1
+      TabOrder = 1
+    end
+    object btnCancel: TButton
+      Left = 840
+      Height = 28
+      Top = 10
+      Width = 130
+      Cancel = True
+      Caption = 'Annuler'
+      ModalResult = 2
+      TabOrder = 2
+    end
+  end
+end

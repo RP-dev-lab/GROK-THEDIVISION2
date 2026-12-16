@@ -29,7 +29,7 @@
       <Filename Value="../../bin/test_buildengine"/>
     </Target>
     <SearchPaths>
-      <OtherUnitFiles Value="../domain"/>
+      <OtherUnitFiles Value="../domain;../data"/>
       <UnitOutputDirectory Value="../../lib/test-laz"/>
     </SearchPaths>
     <Parsing>

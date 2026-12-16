@@ -1,11 +1,15 @@
 unit uOptimizer;
 
+{ Recherche de builds : faisceau emplacement par emplacement, amorces
+  (ensembles, marques, exotiques, classes d'arme), amélioration locale, puis
+  choix des armes et affinage. }
+
 {$mode objfpc}{$H+}
 
 interface
 
 uses
-  SysUtils, uModels, uCatalog, uScoring;
+  SysUtils, uModels, uCatalog, uScoring, uConstraints;
 
 type
   TOptProgress = procedure(Pct: Integer; const Msg: string) of object;
@@ -13,214 +17,28 @@ type
   TOptResult = record
     Loadout: TLoadout;
     Score: TScore;
+    SkillReason: string;
   end;
   TOptResultArray = array of TOptResult;
 
-function BuildTargetPool(Cat: TCatalog; const Req: TBuildRequest): TItemArray;
+  TAlternative = record
+    Item: TItem;
+    Delta: Double;      { écart de score par rapport au build affiché }
+    Respects: Boolean;  { le build ainsi modifié respecte encore la demande }
+  end;
+  TAlternativeArray = array of TAlternative;
+
 function Optimize(Cat: TCatalog; const Pool: array of TItem; const ReqIn: TBuildRequest;
   MaxResults: Integer; Progress: TOptProgress): TOptResultArray;
 function LoadoutRespects(const L: TLoadout; const Req: TBuildRequest): Boolean;
+{ Meilleurs remplacements possibles à une position (0 à 5 = armure, 6 à 8 = armes). }
+function FindAlternatives(Cat: TCatalog; const Pool: array of TItem; const ReqIn: TBuildRequest;
+  const L: TLoadout; Position, Count: Integer): TAlternativeArray;
 
 implementation
 
 uses
-  Math;
-
-procedure CountCoresPublic(const L: TLoadout; out RedN, BlueN, YellowN: Integer); forward;
-
-function RollWorth(const Req: TBuildRequest; const StatId: string; MaxV: Double; IsPercent: Boolean): Double;
-var
-  Pref, Scale: Double;
-begin
-  Pref := StatPreference(Req, StatId);
-  if IsPercent then
-    Scale := MaxV
-  else if StatId = 'armor' then
-    Scale := (MaxV / 170000) * 15
-  else if StatId = 'skill-tier' then
-    Scale := MaxV * 15
-  else if StatId = 'armor-regeneration' then
-    Scale := (MaxV / 5000) * 8
-  else
-    Scale := MaxV / 1000;
-  Result := Pref * Scale;
-end;
-
-function BestAttribute(Cat: TCatalog; const Req: TBuildRequest; const Slug, Exclusions: string;
-  const UsedStats: array of string): TAttributeInfo;
-var
-  List: array of TAttributeInfo;
-  I, J: Integer;
-  Best, Worth: Double;
-  Used: Boolean;
-begin
-  Result := Default(TAttributeInfo);
-  List := Cat.AttributesMatching(Slug, Exclusions);
-  Best := -1;
-  for I := 0 to High(List) do
-  begin
-    Used := False;
-    for J := 0 to High(UsedStats) do
-      if UsedStats[J] = List[I].StatId then
-        Used := True;
-    if Used then
-      Continue;
-    Worth := RollWorth(Req, List[I].StatId, List[I].RangeMax, List[I].IsPercent);
-    if Worth > Best then
-    begin
-      Best := Worth;
-      Result := List[I];
-    end;
-  end;
-end;
-
-function BestTalent(Cat: TCatalog; const Req: TBuildRequest; const Kind, Token: string): string;
-var
-  I: Integer;
-  Power, Best: Double;
-begin
-  Result := '';
-  Best := 0;
-  for I := 0 to High(Cat.Talents) do
-    if SameText(Cat.Talents[I].Kind, Kind) and HasToken(Cat.Talents[I].Compatibility, Token) then
-    begin
-      Power := TalentObjectivePower(Cat, Cat.Talents[I].Name, Req);
-      if Power > Best then
-      begin
-        Best := Power;
-        Result := Cat.Talents[I].Name;
-      end;
-    end;
-end;
-
-function MakeGodRoll(const Template: TItem; Cat: TCatalog; const Req: TBuildRequest; Uid: Integer): TItem;
-var
-  S, N, U: Integer;
-  Mode, Ident, Excl: string;
-  HasValue, Pct: Boolean;
-  Value: Double;
-  Attr: TAttributeInfo;
-  Used: array of string;
-  ModI, BestMod: Integer;
-  BestW, W: Double;
-begin
-  Result := Template;
-  Result.Uid := Uid;
-  Result.Quantity := 1;
-  SetLength(Result.Rolls, 0);
-  SetLength(Used, 0);
-  U := 0;
-  for S := 0 to High(Template.Specs) do
-  begin
-    ParseSlotSpec(Template.Specs[S].Spec, Mode, Ident, HasValue, Value, Pct, Excl);
-    if Template.Specs[S].Kind = 'talent' then
-    begin
-      if Mode = 'fixed' then
-        Result.Talent := Ident
-      else if Mode = 'type' then
-      begin
-        if Result.Kind = 'weapon' then
-          Result.Talent := BestTalent(Cat, Req, 'weapon', Ident)
-        else
-          Result.Talent := BestTalent(Cat, Req, 'gear', Ident);
-      end;
-    end
-    else if (Template.Specs[S].Kind = 'core') or (Template.Specs[S].Kind = 'minor') then
-    begin
-      if Mode = 'fixed' then
-      begin
-        Attr := Cat.AttributeById(Ident);
-        if Attr.Id = '' then
-          Continue;
-        if not HasValue then
-        begin
-          Value := Attr.RangeMax;
-          Pct := Attr.IsPercent;
-        end;
-      end
-      else if Mode = 'type' then
-      begin
-        Attr := BestAttribute(Cat, Req, Ident, Excl, Used);
-        if Attr.Id = '' then
-          Continue;
-        Value := Attr.RangeMax;
-        Pct := Attr.IsPercent;
-      end
-      else
-        Continue;
-      N := Length(Result.Rolls);
-      SetLength(Result.Rolls, N + 1);
-      Result.Rolls[N].SlotKind := Template.Specs[S].Kind;
-      Result.Rolls[N].SlotIndex := Template.Specs[S].Index;
-      Result.Rolls[N].AttributeId := Attr.Id;
-      Result.Rolls[N].StatId := Attr.StatId;
-      Result.Rolls[N].Value := Value;
-      Result.Rolls[N].IsPercent := Pct;
-      SetLength(Used, U + 1);
-      Used[U] := Attr.StatId;
-      Inc(U);
-    end
-    else if (Template.Specs[S].Kind = 'mod') and (Mode = 'type') then
-    begin
-      BestMod := -1;
-      BestW := 0;
-      for ModI := 0 to High(Cat.GearMods) do
-      begin
-        W := RollWorth(Req, Cat.GearMods[ModI].StatId, Cat.GearMods[ModI].RangeMax, Cat.GearMods[ModI].IsPercent);
-        if W > BestW then
-        begin
-          BestW := W;
-          BestMod := ModI;
-        end;
-      end;
-      if BestMod >= 0 then
-      begin
-        N := Length(Result.Rolls);
-        SetLength(Result.Rolls, N + 1);
-        Result.Rolls[N].SlotKind := 'mod';
-        Result.Rolls[N].SlotIndex := Template.Specs[S].Index;
-        Result.Rolls[N].AttributeId := Cat.GearMods[BestMod].Id;
-        Result.Rolls[N].StatId := Cat.GearMods[BestMod].StatId;
-        Result.Rolls[N].Value := Cat.GearMods[BestMod].RangeMax;
-        Result.Rolls[N].IsPercent := Cat.GearMods[BestMod].IsPercent;
-      end;
-    end;
-  end;
-end;
-
-function BuildTargetPool(Cat: TCatalog; const Req: TBuildRequest): TItemArray;
-var
-  I, N: Integer;
-  Local: TBuildRequest;
-begin
-  Local := Req;
-  ApplyObjectivePreset(Local);
-  N := 0;
-  SetLength(Result, Length(Cat.Gear) + Length(Cat.Weapons));
-  for I := 0 to High(Cat.Gear) do
-  begin
-    Result[N] := MakeGodRoll(Cat.Gear[I], Cat, Local, -(N + 1));
-    Inc(N);
-  end;
-  for I := 0 to High(Cat.Weapons) do
-  begin
-    Result[N] := MakeGodRoll(Cat.Weapons[I], Cat, Local, -(N + 1));
-    if (not Result[N].IsExotic) and (Result[N].SlotType = 'main') then
-      Result[N].Quantity := 2;
-    Inc(N);
-  end;
-  SetLength(Result, N);
-end;
-
-function ExoticGearCount(const L: TLoadout): Integer;
-var
-  I: Integer;
-begin
-  Result := 0;
-  for I := 0 to 5 do
-    if L.Filled[I] and L.Slots[I].IsExotic then
-      Inc(Result);
-end;
+  Math, uSynergy, uTuning, uTargetPool;
 
 function UidUses(const L: TLoadout; Uid: Integer): Integer;
 var
@@ -273,66 +91,67 @@ begin
   Result := True;
 end;
 
+function WeaponRespects(const W: TItem; Has: Boolean; const Req: TBuildRequest; Index: Integer): Boolean;
+begin
+  Result := True;
+  if (Req.LockedWeaponRef[Index] <> '') and (not Has or (W.RefId <> Req.LockedWeaponRef[Index])) then
+    Exit(False);
+  if (Index < 2) and (Req.WeaponClass[Index] <> '') and (Req.LockedWeaponRef[Index] = '') and
+     (not Has or (W.WeaponClass <> Req.WeaponClass[Index])) then
+    Exit(False);
+end;
+
+function IsRefused(const It: TItem; const Req: TBuildRequest): Boolean;
+var
+  I: Integer;
+begin
+  for I := 0 to High(Req.ExcludedRefs) do
+    if Req.ExcludedRefs[I] = It.RefId then
+      Exit(True);
+  Result := Req.ForbidNamed and It.IsNamed;
+end;
+
 function LoadoutRespects(const L: TLoadout; const Req: TBuildRequest): Boolean;
 var
-  I, ExGear, ExWeap,   RedN, BlueN, YellowN: Integer;
+  I, ExGear, ExWeap: Integer;
 begin
   ExGear := ExoticGearCount(L);
-  ExWeap := 0;
-  if L.HasPrimary and L.Primary.IsExotic then
-    Inc(ExWeap);
-  if L.HasSecondary and L.Secondary.IsExotic then
-    Inc(ExWeap);
-  if L.HasSidearm and L.Sidearm.IsExotic then
-    Inc(ExWeap);
-  if (ExGear > 1) or (ExWeap > 1) then
+  ExWeap := ExoticWeaponCount(L);
+  { Au plus un exotique d'armure et un exotique d'arme : deux en tout. }
+  if (ExGear > 1) or (ExWeap > 1) or (ExGear + ExWeap > MAX_EXOTICS) then
     Exit(False);
-  if Req.RequireExoticGear and (ExGear < 1) then
+  if Req.ForbidExoticGear and (ExGear > 0) then
+    Exit(False);
+  if Req.ForbidExoticWeapon and (ExWeap > 0) then
     Exit(False);
   if Req.RequireExoticWeapon and (ExWeap < 1) then
     Exit(False);
-  if (Req.RequireSetId <> '') and (PieceCount(L, Req.RequireSetId, True) < 4) then
-    Exit(False);
-  if (Req.RequireBrandId <> '') and
-     (PieceCount(L, Req.RequireBrandId, False) < Max(1, Req.RequireBrandPieces)) then
-    Exit(False);
-  CountCoresPublic(L, RedN, BlueN, YellowN);
-  if (Req.MinRed > 0) and (RedN < Req.MinRed) then
-    Exit(False);
-  if (Req.MinBlue > 0) and (BlueN < Req.MinBlue) then
-    Exit(False);
-  if (Req.MinYellow > 0) and (YellowN < Req.MinYellow) then
+  if ArmorDeficit(L, Req) > 0 then
     Exit(False);
   for I := 0 to 5 do
-    if SlotLocked(Req, I) then
-    begin
-      if not L.Filled[I] then
-        Exit(False);
-      if not MatchesLock(Req, I, L.Slots[I]) then
-        Exit(False);
-    end;
+  begin
+    if SlotLocked(Req, I) and (not L.Filled[I] or not MatchesLock(Req, I, L.Slots[I])) then
+      Exit(False);
+    if L.Filled[I] and IsRefused(L.Slots[I], Req) then
+      Exit(False);
+    if (Req.RequiredTalent[I] <> '') and
+       (not L.Filled[I] or not SameText(L.Slots[I].Talent, Req.RequiredTalent[I])) then
+      Exit(False);
+  end;
+  if not WeaponRespects(L.Primary, L.HasPrimary, Req, 0) then
+    Exit(False);
+  if not WeaponRespects(L.Secondary, L.HasSecondary, Req, 1) then
+    Exit(False);
+  if not WeaponRespects(L.Sidearm, L.HasSidearm, Req, 2) then
+    Exit(False);
+  if (L.HasPrimary and IsRefused(L.Primary, Req)) or
+     (L.HasSecondary and IsRefused(L.Secondary, Req)) or
+     (L.HasSidearm and IsRefused(L.Sidearm, Req)) then
+    Exit(False);
+  if (Req.RequiredWeaponTalent <> '') and
+     (not L.HasPrimary or not SameText(L.Primary.Talent, Req.RequiredWeaponTalent)) then
+    Exit(False);
   Result := True;
-end;
-
-procedure CountCoresPublic(const L: TLoadout; out RedN, BlueN, YellowN: Integer);
-var
-  I, R: Integer;
-begin
-  RedN := 0;
-  BlueN := 0;
-  YellowN := 0;
-  for I := 0 to 5 do
-    if L.Filled[I] then
-      for R := 0 to High(L.Slots[I].Rolls) do
-        if L.Slots[I].Rolls[R].SlotKind = 'core' then
-        begin
-          if L.Slots[I].Rolls[R].StatId = 'weapon-damage' then
-            Inc(RedN)
-          else if L.Slots[I].Rolls[R].StatId = 'armor' then
-            Inc(BlueN)
-          else if L.Slots[I].Rolls[R].StatId = 'skill-tier' then
-            Inc(YellowN);
-        end;
 end;
 
 function CheapWorth(const It: TItem; Cat: TCatalog; const Req: TBuildRequest): Double;
@@ -352,6 +171,7 @@ type
   TPartial = record
     L: TLoadout;
     Rank: Double;
+    Probe: Integer;     { arme principale utilisée pour juger l'armure }
   end;
   TPartialDyn = array of TPartial;
   TItemDyn = array of TItem;
@@ -362,44 +182,32 @@ function Optimize(Cat: TCatalog; const Pool: array of TItem; const ReqIn: TBuild
 const
   BEAM_WIDTH = 22;
   BRANCH = 6;
+  WEAPON_CANDIDATES = 40;
+  SEEDS_KEPT = 24;
   SLOT_ORDER: array[0..5] of Integer = (1, 2, 0, 4, 3, 5);
 
 var
   Req: TBuildRequest;
   BySlot: array[0..5] of TItemDyn;
-  Mains, Sides: TItemDyn;
-  Probe: TItem;
-  HasProbe: Boolean;
+  Primaries, Seconds, Sides: TItemDyn;
+  { Valeur rapide de chaque pièce et ordre décroissant : calculés une seule fois. }
+  SlotWorth: array[0..5] of array of Double;
+  SlotOrdered: array[0..5] of array of Integer;
+  PrimOrder, SecOrder, SideOrder: array of Integer;
+  DefaultProbe, CurProbe: Integer;
   Beam, NextBeam, Seeds: TPartialDyn;
   BeamN, NextN, SeedN: Integer;
-  I, S, Slot, B, C, Pass, GearN, MainN, SideN: Integer;
+  I, S, Slot, B, C, GearN: Integer;
   Counts: array[0..5] of Integer;
-  L: TLoadout;
-  Worth: array of Double;
-  Idx: array of Integer;
-  TmpI: Integer;
-  TmpD: Double;
   Cand: TItem;
   Trial: TLoadout;
   Finals: array of TOptResult;
-  FinalN, R, K: Integer;
-  TmpRes: TOptResult;
-  Sig: string;
-  SeenSig: array of string;
-  Dup: Boolean;
+  FinalN: Integer;
 
   procedure Note(Pct: Integer; const Msg: string);
   begin
     if Assigned(Progress) then
       Progress(Pct, Msg);
-  end;
-
-  procedure PushItem(var Arr: TItemDyn; var Count: Integer; const It: TItem);
-  begin
-    if Count > High(Arr) then
-      SetLength(Arr, Count + 8);
-    Arr[Count] := It;
-    Inc(Count);
   end;
 
   function Lookahead(const L: TLoadout): Double;
@@ -435,30 +243,52 @@ var
       end;
   end;
 
-  function RankOf(const L: TLoadout): Double;
-  var
-    T: TLoadout;
-    S: TScore;
+  { Ajoute l'arme témoin : la valeur d'une armure dépend de l'arme portée. }
+  function WithProbe(const L: TLoadout): TLoadout;
   begin
-    T := L;
-    if HasProbe and not T.HasPrimary then
+    Result := L;
+    if (CurProbe >= 0) and (CurProbe <= High(Primaries)) and not Result.HasPrimary then
     begin
-      T.Primary := Probe;
-      T.HasPrimary := True;
+      Result.Primary := Primaries[CurProbe];
+      Result.HasPrimary := True;
     end;
-    S := ScoreLoadout(T, Cat, Req);
-    Result := S.Total + Lookahead(L);
   end;
 
-  procedure Consider(var Dest: TPartialDyn; var DestN: Integer; const L: TLoadout);
+  function RankOf(const L: TLoadout): Double;
+  begin
+    Result := ScoreLoadout(WithProbe(L), Cat, Req, False).Total + Lookahead(L);
+  end;
+
+  { Le manque pèse bien plus lourd que le score : un build conforme passe toujours devant.
+    Les cœurs libres sont d'abord recolorés comme ils le seraient à la fin. }
+  function RankFull(const L: TLoadout): Double;
   var
-    P: TPartial;
+    Sc: TScore;
+    T: TLoadout;
+  begin
+    T := WithProbe(L);
+    ColourCores(Cat, Req, T);
+    Sc := ScoreLoadout(T, Cat, Req, False);
+    Result := Sc.Total + Lookahead(L) - 1E6 * (ArmorDeficit(T, Req) + StatDeficit(Sc, Req));
+  end;
+
+  procedure ConsiderFull(var Dest: TPartialDyn; var DestN: Integer; const L: TLoadout);
   begin
     if DestN > High(Dest) then
       SetLength(Dest, DestN + 16);
-    P.L := L;
-    P.Rank := RankOf(L);
-    Dest[DestN] := P;
+    Dest[DestN].L := L;
+    Dest[DestN].Probe := CurProbe;
+    Dest[DestN].Rank := RankFull(L);
+    Inc(DestN);
+  end;
+
+  procedure Consider(var Dest: TPartialDyn; var DestN: Integer; const L: TLoadout);
+  begin
+    if DestN > High(Dest) then
+      SetLength(Dest, DestN + 16);
+    Dest[DestN].L := L;
+    Dest[DestN].Probe := CurProbe;
+    Dest[DestN].Rank := RankOf(L);
     Inc(DestN);
   end;
 
@@ -479,18 +309,115 @@ var
       N := Limit;
   end;
 
-  procedure PlaceSeed(const SetId: string);
+  { Meilleure pièce d'un emplacement selon le pré-tri, parmi celles d'une marque
+    (ou quelconques si BrandId est vide). Renvoie False si aucune ne convient. }
+  function PlaceBest(var L: TLoadout; Slot: Integer; const BrandId: string): Boolean;
+  var
+    I, K: Integer;
+  begin
+    for I := 0 to High(SlotOrdered[Slot]) do
+    begin
+      K := SlotOrdered[Slot][I];
+      if (BrandId <> '') and (BySlot[Slot][K].BrandId <> BrandId) then
+        Continue;
+      if CanPlaceGear(L, BySlot[Slot][K], Slot, Req) then
+      begin
+        L.Slots[Slot] := BySlot[Slot][K];
+        L.Filled[Slot] := True;
+        Exit(True);
+      end;
+    end;
+    Result := False;
+  end;
+
+  { Meilleure arme témoin d'une classe (le fusil de précision vaut aussi pour
+    « fusil »). Renvoie l'arme témoin habituelle si aucune ne convient. }
+  function ProbeForClass(const WeaponClass: string): Integer;
+  var
+    I, K: Integer;
+  begin
+    Result := DefaultProbe;
+    if WeaponClass = '' then
+      Exit;
+    for I := 0 to High(PrimOrder) do
+    begin
+      K := PrimOrder[I];
+      if (not Primaries[K].IsExotic) and ((Primaries[K].WeaponClass = WeaponClass) or
+         ((WeaponClass = 'rifle') and (Primaries[K].WeaponClass = 'marksman-rifle'))) then
+        Exit(K);
+    end;
+  end;
+
+  { Le faisceau seul rate des combinaisons qui demandent de changer plusieurs
+    pièces d'un coup : un exotique précis, ou trois pièces d'une même marque. }
+  procedure PlaceExoticSeeds(const Base: TLoadout);
+  var
+    Slot, Other, I: Integer;
+    L: TLoadout;
+  begin
+    for Slot := 0 to 5 do
+    begin
+      if SlotLocked(Req, Slot) then
+        Continue;
+      for I := 0 to High(BySlot[Slot]) do
+      begin
+        if not BySlot[Slot][I].IsExotic then
+          Continue;
+        L := Base;
+        L.Filled[Slot] := False;
+        L.Slots[Slot] := EmptyItem;
+        for Other := 0 to 5 do
+          if (Other <> Slot) and L.Filled[Other] and L.Slots[Other].IsExotic then
+          begin
+            L.Filled[Other] := False;
+            L.Slots[Other] := EmptyItem;
+            L.Slots[Slot] := BySlot[Slot][I];
+            L.Filled[Slot] := True;
+            PlaceBest(L, Other, '');
+            L.Filled[Slot] := False;
+            L.Slots[Slot] := EmptyItem;
+          end;
+        if not CanPlaceGear(L, BySlot[Slot][I], Slot, Req) then
+          Continue;
+        L.Slots[Slot] := BySlot[Slot][I];
+        L.Filled[Slot] := True;
+        ConsiderFull(Seeds, SeedN, L);
+      end;
+    end;
+  end;
+
+  procedure PlaceBrandSeed(const Base: TLoadout; const BrandId: string);
+  var
+    Slot, Placed: Integer;
+    L: TLoadout;
+  begin
+    L := Base;
+    Placed := PieceCount(L, BrandId, False);
+    for Slot := 0 to 5 do
+    begin
+      if Placed >= 3 then
+        Break;
+      if SlotLocked(Req, Slot) or (L.Filled[Slot] and (L.Slots[Slot].BrandId = BrandId)) then
+        Continue;
+      { Gilet et sac gardent leur talent : on les remplace en dernier. }
+      if (Slot = GS_CHEST) or (Slot = GS_BACKPACK) then
+        Continue;
+      if PlaceBest(L, Slot, BrandId) then
+        Inc(Placed);
+    end;
+    ConsiderFull(Seeds, SeedN, L);
+  end;
+
+  procedure PlaceSetSeed(const SetId: string);
   var
     L: TLoadout;
     Slot, I, Placed, BestI: Integer;
     Best: Double;
-    Chosen: array[0..5] of Boolean;
   begin
+    { Un talent d'ensemble lié à une arme (fusil, précision) se juge avec elle. }
+    CurProbe := ProbeForClass(RequiredWeaponClass(Cat.SetById(SetId).Talent4));
     L := EmptyLoadout;
     Placed := 0;
-    for Slot := 0 to 5 do
-      Chosen[Slot] := False;
-    { Prefer chest and backpack of the set, then any slot, until 4 pieces. }
     for Slot := 0 to 5 do
     begin
       if Placed >= 4 then
@@ -499,136 +426,538 @@ var
       BestI := -1;
       for I := 0 to High(BySlot[Slot]) do
         if (BySlot[Slot][I].SetId = SetId) and CanPlaceGear(L, BySlot[Slot][I], Slot, Req) then
-          if CheapWorth(BySlot[Slot][I], Cat, Req) > Best then
+          if SlotWorth[Slot][I] > Best then
           begin
-            Best := CheapWorth(BySlot[Slot][I], Cat, Req);
+            Best := SlotWorth[Slot][I];
             BestI := I;
           end;
       if BestI >= 0 then
       begin
         L.Slots[Slot] := BySlot[Slot][BestI];
         L.Filled[Slot] := True;
-        Chosen[Slot] := True;
         Inc(Placed);
       end;
     end;
-    if Placed < 4 then
-      Exit;
-    for Slot := 0 to 5 do
-      if not L.Filled[Slot] then
-      begin
-        Best := -1E30;
-        BestI := -1;
-        for I := 0 to High(BySlot[Slot]) do
-          if CanPlaceGear(L, BySlot[Slot][I], Slot, Req) and
-             (CheapWorth(BySlot[Slot][I], Cat, Req) > Best) then
-          begin
-            Best := CheapWorth(BySlot[Slot][I], Cat, Req);
-            BestI := I;
-          end;
-        if BestI >= 0 then
-        begin
-          L.Slots[Slot] := BySlot[Slot][BestI];
-          L.Filled[Slot] := True;
-        end;
-      end;
-    Consider(Seeds, SeedN, L);
+    if Placed >= 4 then
+    begin
+      for Slot := 0 to 5 do
+        if not L.Filled[Slot] then
+          PlaceBest(L, Slot, '');
+      ConsiderFull(Seeds, SeedN, L);
+    end;
+    CurProbe := DefaultProbe;
   end;
 
-  procedure AttachWeapons(var L: TLoadout);
+  { Amorce qui remplit d'abord les ensembles et marques exigés. }
+  procedure PlaceRequiredGroups;
   var
-    I, N, Limit: Integer;
-    Order: array of Integer;
-    Tmp: Integer;
-    BestP, BestS, BestSide: Integer;
-    BestScore, Sc: Double;
-    Trial: TLoadout;
-    S: TScore;
+    L: TLoadout;
+
+    procedure Fill(const Id: string; IsSet: Boolean; Wanted: Integer);
+    var
+      Slot, I, K: Integer;
+    begin
+      if Id = '' then
+        Exit;
+      for Slot := 0 to 5 do
+      begin
+        if PieceCount(L, Id, IsSet) >= Wanted then
+          Exit;
+        if L.Filled[Slot] then
+          Continue;
+        for I := 0 to High(SlotOrdered[Slot]) do
+        begin
+          K := SlotOrdered[Slot][I];
+          if IsSet and (BySlot[Slot][K].SetId <> Id) then
+            Continue;
+          if (not IsSet) and (BySlot[Slot][K].BrandId <> Id) then
+            Continue;
+          if CanPlaceGear(L, BySlot[Slot][K], Slot, Req) then
+          begin
+            L.Slots[Slot] := BySlot[Slot][K];
+            L.Filled[Slot] := True;
+            Break;
+          end;
+        end;
+      end;
+    end;
+
+  var
+    Slot: Integer;
+  begin
+    if (Req.RequireSetId = '') and (Req.RequireSet2Id = '') and (Req.RequireBrandId = '') and
+       (Req.RequireBrand2Id = '') then
+      Exit;
+    L := EmptyLoadout;
+    Fill(Req.RequireSetId, True, EffectiveSetPieces(Req));
+    Fill(Req.RequireSet2Id, True, EffectiveSet2Pieces(Req));
+    Fill(Req.RequireBrandId, False, Max(1, Req.RequireBrandPieces));
+    Fill(Req.RequireBrand2Id, False, EffectiveBrand2Pieces(Req));
+    for Slot := 0 to 5 do
+      if not L.Filled[Slot] then
+        PlaceBest(L, Slot, '');
+    ConsiderFull(Seeds, SeedN, L);
+  end;
+
+  { Certaines synergies demandent de changer deux pièces à la fois. On l'essaie
+    sur les meilleurs builds seulement, avec une liste courte par emplacement :
+    les mieux notées, plus la meilleure de chaque marque. }
+  procedure PairRefine(var P: TPartial);
+  const
+    TOP = 8;
+  var
+    Short: array[0..5] of array of Integer;
+    Slot, I, K, A, B, X, Y: Integer;
+    Brands: string;
+    Trial, Base: TLoadout;
+    R: Double;
+  begin
+    CurProbe := P.Probe;
+    for Slot := 0 to 5 do
+    begin
+      SetLength(Short[Slot], 0);
+      Brands := '|';
+      for I := 0 to High(SlotOrdered[Slot]) do
+      begin
+        K := SlotOrdered[Slot][I];
+        if (I >= TOP) and ((BySlot[Slot][K].BrandId = '') or
+           (Pos('|' + BySlot[Slot][K].BrandId + '|', Brands) > 0)) then
+          Continue;
+        Brands := Brands + BySlot[Slot][K].BrandId + '|';
+        SetLength(Short[Slot], Length(Short[Slot]) + 1);
+        Short[Slot][High(Short[Slot])] := K;
+      end;
+    end;
+    for A := 0 to 4 do
+      for B := A + 1 to 5 do
+      begin
+        if SlotLocked(Req, A) or SlotLocked(Req, B) then
+          Continue;
+        Base := P.L;
+        Base.Filled[A] := False;
+        Base.Slots[A] := EmptyItem;
+        Base.Filled[B] := False;
+        Base.Slots[B] := EmptyItem;
+        for X := 0 to High(Short[A]) do
+        begin
+          if not CanPlaceGear(Base, BySlot[A][Short[A][X]], A, Req) then
+            Continue;
+          Trial := Base;
+          Trial.Slots[A] := BySlot[A][Short[A][X]];
+          Trial.Filled[A] := True;
+          for Y := 0 to High(Short[B]) do
+          begin
+            if not CanPlaceGear(Trial, BySlot[B][Short[B][Y]], B, Req) then
+              Continue;
+            Trial.Slots[B] := BySlot[B][Short[B][Y]];
+            Trial.Filled[B] := True;
+            R := RankFull(Trial);
+            Trial.Filled[B] := False;
+            if R > P.Rank + 0.0001 then
+            begin
+              P.L := Trial;
+              P.L.Filled[B] := True;
+              P.Rank := R;
+            end;
+          end;
+        end;
+      end;
+  end;
+
+  { Remplace les pièces une à une tant que le build progresse. }
+  procedure Improve(var P: TPartial; Passes: Integer);
+  var
+    Pass, S, Slot, I: Integer;
+    T: TLoadout;
+    R: Double;
+    Improved: Boolean;
+  begin
+    CurProbe := P.Probe;
+    P.Rank := RankFull(P.L);
+    for Pass := 1 to Passes do
+    begin
+      Improved := False;
+      for S := 0 to 5 do
+      begin
+        Slot := SLOT_ORDER[S];
+        if SlotLocked(Req, Slot) then
+          Continue;
+        for I := 0 to Counts[Slot] - 1 do
+        begin
+          T := P.L;
+          T.Filled[Slot] := False;
+          T.Slots[Slot] := EmptyItem;
+          if not CanPlaceGear(T, BySlot[Slot][I], Slot, Req) then
+            Continue;
+          T.Slots[Slot] := BySlot[Slot][I];
+          T.Filled[Slot] := True;
+          R := RankFull(T);
+          if R > P.Rank + 0.0001 then
+          begin
+            P.L := T;
+            P.Rank := R;
+            Improved := True;
+          end;
+        end;
+      end;
+      if not Improved then
+        Break;
+    end;
+  end;
+
+  { Chaque arme est évaluée comme arme tenue en main : sinon la secondaire et
+    l'arme de poing obtiennent toutes le même score et le choix est arbitraire. }
+  function ScoreHeld(const L: TLoadout; const W: TItem): Double;
+  var
+    T: TLoadout;
+  begin
+    T := L;
+    T.Primary := W;
+    T.HasPrimary := True;
+    Result := ScoreLoadout(T, Cat, Req, False).Total;
+  end;
+
+  { ExoticMode : 0 indifférent, 1 exotique seulement, 2 jamais d'exotique. }
+  function PickWeapon(const L: TLoadout; const List: TItemDyn; const Order: array of Integer;
+    ExoticMode: Integer; const SkipRef, OnlyClass: string): Integer;
+  var
+    I, K, Seen: Integer;
+    Best, Sc: Double;
+  begin
+    Result := -1;
+    Best := -1E30;
+    Seen := 0;
+    for I := 0 to High(Order) do
+    begin
+      if (ExoticMode <> 1) and (Seen >= WEAPON_CANDIDATES) then
+        Break;
+      K := Order[I];
+      if (ExoticMode = 1) and not List[K].IsExotic then
+        Continue;
+      if (ExoticMode = 2) and List[K].IsExotic then
+        Continue;
+      if (SkipRef <> '') and (List[K].RefId = SkipRef) then
+        Continue;
+      if (OnlyClass <> '') and (List[K].WeaponClass <> OnlyClass) then
+        Continue;
+      Inc(Seen);
+      Sc := ScoreHeld(L, List[K]);
+      if Sc > Best then
+      begin
+        Best := Sc;
+        Result := K;
+      end;
+    end;
+  end;
+
+  { Choisit une arme en tenant compte de la limite d'un exotique d'arme. }
+  function PickSlot(const L: TLoadout; const List: TItemDyn; const Order: array of Integer;
+    HaveExotic: Boolean; const SkipRef, OnlyClass: string): Integer;
+  begin
+    if HaveExotic then
+      Exit(PickWeapon(L, List, Order, 2, SkipRef, OnlyClass));
+    if Req.RequireExoticWeapon then
+    begin
+      Result := PickWeapon(L, List, Order, 1, SkipRef, OnlyClass);
+      if Result >= 0 then
+        Exit;
+    end;
+    Result := PickWeapon(L, List, Order, 0, SkipRef, OnlyClass);
+  end;
+
+  procedure AttachWeapons(var L: TLoadout; const PrimaryClass: string);
+  var
+    K: Integer;
+    HaveExotic: Boolean;
+    MainRef: string;
   begin
     L.HasPrimary := False;
     L.HasSecondary := False;
     L.HasSidearm := False;
-    N := Length(Mains);
-    SetLength(Order, N);
-    for I := 0 to N - 1 do
-      Order[I] := I;
-    for I := 0 to N - 2 do
-      for Limit := I + 1 to N - 1 do
-        if CheapWorth(Mains[Order[Limit]], Cat, Req) > CheapWorth(Mains[Order[I]], Cat, Req) then
-        begin
-          Tmp := Order[I];
-          Order[I] := Order[Limit];
-          Order[Limit] := Tmp;
-        end;
-    if N > 24 then
-      N := 24;
-    BestP := -1;
-    BestScore := -1E30;
-    for I := 0 to N - 1 do
+    HaveExotic := False;
+    MainRef := '';
+
+    K := PickSlot(L, Primaries, PrimOrder, False, '', PrimaryClass);
+    if (K < 0) and (PrimaryClass <> '') then
+      K := PickSlot(L, Primaries, PrimOrder, False, '', '');
+    if K >= 0 then
     begin
-      Trial := L;
-      Trial.Primary := Mains[Order[I]];
-      Trial.HasPrimary := True;
-      S := ScoreLoadout(Trial, Cat, Req);
-      Sc := S.Total;
-      if Sc > BestScore then
-      begin
-        BestScore := Sc;
-        BestP := Order[I];
-      end;
-    end;
-    if BestP >= 0 then
-    begin
-      L.Primary := Mains[BestP];
+      L.Primary := Primaries[K];
       L.HasPrimary := True;
+      HaveExotic := L.Primary.IsExotic;
+      MainRef := L.Primary.RefId;
     end;
-    BestS := -1;
-    BestScore := -1E30;
-    for I := 0 to N - 1 do
+
+    K := PickSlot(L, Seconds, SecOrder, HaveExotic, MainRef, '');
+    if K >= 0 then
     begin
-      if L.HasPrimary and (Mains[Order[I]].Uid = L.Primary.Uid) and
-         (UidUses(L, Mains[Order[I]].Uid) >= Max(1, Mains[Order[I]].Quantity)) then
-        Continue;
-      if L.HasPrimary and L.Primary.IsExotic and Mains[Order[I]].IsExotic then
-        Continue;
-      Trial := L;
-      Trial.Secondary := Mains[Order[I]];
-      Trial.HasSecondary := True;
-      S := ScoreLoadout(Trial, Cat, Req);
-      if S.Total > BestScore then
-      begin
-        BestScore := S.Total;
-        BestS := Order[I];
-      end;
-    end;
-    if BestS >= 0 then
-    begin
-      L.Secondary := Mains[BestS];
+      L.Secondary := Seconds[K];
       L.HasSecondary := True;
+      HaveExotic := HaveExotic or L.Secondary.IsExotic;
     end;
-    BestSide := -1;
-    BestScore := -1E30;
-    for I := 0 to High(Sides) do
+
+    K := PickSlot(L, Sides, SideOrder, HaveExotic, '', '');
+    if K >= 0 then
     begin
-      if L.HasPrimary and L.Primary.IsExotic and Sides[I].IsExotic then
-        Continue;
-      if L.HasSecondary and L.Secondary.IsExotic and Sides[I].IsExotic then
-        Continue;
-      Trial := L;
-      Trial.Sidearm := Sides[I];
-      Trial.HasSidearm := True;
-      S := ScoreLoadout(Trial, Cat, Req);
-      if S.Total > BestScore then
-      begin
-        BestScore := S.Total;
-        BestSide := I;
-      end;
-    end;
-    if BestSide >= 0 then
-    begin
-      L.Sidearm := Sides[BestSide];
+      L.Sidearm := Sides[K];
       L.HasSidearm := True;
     end;
+  end;
+
+  function PrimaryIndex(const RefId: string): Integer;
+  var
+    I: Integer;
+  begin
+    for I := 0 to High(Primaries) do
+      if Primaries[I].RefId = RefId then
+        Exit(I);
+    Result := -1;
+  end;
+
+  procedure SortByWorth(const W: array of Double; var Order: array of Integer);
+  var
+    I, J, T: Integer;
+  begin
+    for I := 1 to High(Order) do
+    begin
+      T := Order[I];
+      J := I - 1;
+      while (J >= 0) and (W[Order[J]] < W[T]) do
+      begin
+        Order[J + 1] := Order[J];
+        Dec(J);
+      end;
+      Order[J + 1] := T;
+    end;
+  end;
+
+  procedure PrepareList(const List: TItemDyn; var Order: array of Integer);
+  var
+    I: Integer;
+    W: array of Double;
+  begin
+    SetLength(W, Length(List));
+    for I := 0 to High(List) do
+    begin
+      W[I] := CheapWorth(List[I], Cat, Req);
+      Order[I] := I;
+    end;
+    SortByWorth(W, Order);
+  end;
+
+  { Répartit le stock entre les neuf positions en écartant ce que la demande refuse. }
+  procedure SplitPool;
+  var
+    I, Slot: Integer;
+
+    procedure Offer(var Arr: TItemDyn; Position: Integer);
+    var
+      Item: TItem;
+    begin
+      Item := Pool[I];
+      if not AdmitCandidate(Cat, Req, Position, Item) then
+        Exit;
+      SetLength(Arr, Length(Arr) + 1);
+      Arr[High(Arr)] := Item;
+    end;
+
+  begin
+    for Slot := 0 to 5 do
+      SetLength(BySlot[Slot], 0);
+    SetLength(Primaries, 0);
+    SetLength(Seconds, 0);
+    SetLength(Sides, 0);
+    for I := 0 to High(Pool) do
+      if Pool[I].Kind = 'weapon' then
+      begin
+        if Pool[I].SlotType = 'sidearm' then
+          Offer(Sides, POS_SIDEARM)
+        else
+        begin
+          Offer(Primaries, POS_PRIMARY);
+          Offer(Seconds, POS_SECONDARY);
+        end;
+      end
+      else
+      begin
+        Slot := GearSlotIndex(Pool[I].Slot);
+        if Slot >= 0 then
+          Offer(BySlot[Slot], Slot);
+      end;
+    for Slot := 0 to 5 do
+      Counts[Slot] := Length(BySlot[Slot]);
+  end;
+
+  procedure PrepareWorth;
+  var
+    S, I: Integer;
+  begin
+    for S := 0 to 5 do
+    begin
+      SetLength(SlotWorth[S], Length(BySlot[S]));
+      SetLength(SlotOrdered[S], Length(BySlot[S]));
+      for I := 0 to High(BySlot[S]) do
+      begin
+        SlotWorth[S][I] := CheapWorth(BySlot[S][I], Cat, Req);
+        SlotOrdered[S][I] := I;
+      end;
+      SortByWorth(SlotWorth[S], SlotOrdered[S]);
+    end;
+    SetLength(PrimOrder, Length(Primaries));
+    PrepareList(Primaries, PrimOrder);
+    SetLength(SecOrder, Length(Seconds));
+    PrepareList(Seconds, SecOrder);
+    SetLength(SideOrder, Length(Sides));
+    PrepareList(Sides, SideOrder);
+  end;
+
+  procedure ChooseDefaultProbe;
+  var
+    I: Integer;
+    Best: Double;
+  begin
+    DefaultProbe := -1;
+    Best := -1;
+    for I := 0 to High(Primaries) do
+      if (not Primaries[I].IsExotic) and (Primaries[I].BaseDamage * Primaries[I].Rpm > Best) then
+      begin
+        Best := Primaries[I].BaseDamage * Primaries[I].Rpm;
+        DefaultProbe := I;
+      end;
+    if (DefaultProbe < 0) and (Length(Primaries) > 0) then
+      DefaultProbe := 0;
+    CurProbe := DefaultProbe;
+  end;
+
+  { Une armure différente par classe d'arme : bonus de marque et talents liés à
+    une arme ne se révèlent qu'avec elle. }
+  procedure PlaceWeaponClassSeeds(const Base: TPartial);
+  var
+    I, K: Integer;
+    Done: string;
+    P: TPartial;
+  begin
+    Done := '|';
+    for I := 0 to High(PrimOrder) do
+    begin
+      K := PrimOrder[I];
+      if Primaries[K].IsExotic or (Pos('|' + Primaries[K].WeaponClass + '|', Done) > 0) then
+        Continue;
+      Done := Done + Primaries[K].WeaponClass + '|';
+      P := Base;
+      P.Probe := K;
+      Improve(P, 3);
+      if SeedN > High(Seeds) then
+        SetLength(Seeds, SeedN + 8);
+      Seeds[SeedN] := P;
+      Inc(SeedN);
+    end;
+  end;
+
+  { Arme le build, réajuste l'armure à l'arme retenue, affine, puis contrôle. }
+  procedure Finish(const P: TPartial);
+  var
+    L, Other: TLoadout;
+    Q: TPartial;
+    Cls, Reason, Skill1, Skill2: string;
+    Sc: TScore;
+    Talents: array of string;
+    I, K: Integer;
+  begin
+    CurProbe := P.Probe;
+    Cls := '';
+    if (P.Probe >= 0) and (P.Probe <> DefaultProbe) then
+      Cls := Primaries[P.Probe].WeaponClass;
+    L := P.L;
+    L.Specialization := Req.Specialization;
+    ColourCores(Cat, Req, L);
+    AttachWeapons(L, Cls);
+    if L.HasPrimary then
+    begin
+      K := PrimaryIndex(L.Primary.RefId);
+      if (K >= 0) and ((P.Probe < 0) or (Primaries[K].WeaponClass <> Primaries[P.Probe].WeaponClass)) then
+      begin
+        Q := P;
+        Q.Probe := K;
+        Improve(Q, 2);
+        Other := Q.L;
+        Other.Specialization := Req.Specialization;
+        ColourCores(Cat, Req, Other);
+        AttachWeapons(Other, Cls);
+        if (ArmorDeficit(Other, Req) <= ArmorDeficit(L, Req)) and
+           (TunedValue(Other, Cat, Req) > TunedValue(L, Cat, Req)) then
+          L := Other;
+      end;
+    end;
+    TuneBuild(Cat, Req, L);
+    if not LoadoutRespects(L, Req) then
+      Exit;
+    Sc := ScoreLoadout(L, Cat, Req);
+    if StatDeficit(Sc, Req) > 0 then
+      Exit;
+
+    SetLength(Talents, Length(Sc.ActiveTalents) + 1);
+    for I := 0 to High(Sc.ActiveTalents) do
+      Talents[I] := Sc.ActiveTalents[I];
+    if L.HasPrimary then
+      Talents[High(Talents)] := L.Primary.Talent;
+    SuggestSkills(Talents, Req.Objective, Sc.SkillTier, Skill1, Skill2, Reason);
+    L.Skill1 := Skill1;
+    L.Skill2 := Skill2;
+
+    if FinalN > High(Finals) then
+      SetLength(Finals, FinalN + 16);
+    Finals[FinalN].Loadout := L;
+    Finals[FinalN].Score := Sc;
+    Finals[FinalN].SkillReason := Reason;
+    Inc(FinalN);
+  end;
+
+  function Difference(const A, B: TLoadout): Integer;
+  var
+    I: Integer;
+  begin
+    Result := 0;
+    for I := 0 to 5 do
+      if (A.Slots[I].RefId <> B.Slots[I].RefId) or (A.Slots[I].Uid <> B.Slots[I].Uid) then
+        Inc(Result);
+    if A.Primary.RefId <> B.Primary.RefId then
+      Inc(Result);
+  end;
+
+  { Du meilleur au moins bon, en sautant les quasi-doublons. }
+  procedure SelectResults(var Chosen: TOptResultArray);
+  var
+    I, J, N, MinDiff: Integer;
+    Tmp: TOptResult;
+    Distinct: Boolean;
+  begin
+    for I := 0 to FinalN - 2 do
+      for J := I + 1 to FinalN - 1 do
+        if Finals[J].Score.Total > Finals[I].Score.Total then
+        begin
+          Tmp := Finals[I];
+          Finals[I] := Finals[J];
+          Finals[J] := Tmp;
+        end;
+    MinDiff := Max(1, Req.MinDifference);
+    N := 0;
+    SetLength(Chosen, MaxResults);
+    for I := 0 to FinalN - 1 do
+    begin
+      if N >= MaxResults then
+        Break;
+      Distinct := True;
+      for J := 0 to N - 1 do
+        if Difference(Chosen[J].Loadout, Finals[I].Loadout) < MinDiff then
+          Distinct := False;
+      if Distinct then
+      begin
+        Chosen[N] := Finals[I];
+        Inc(N);
+      end;
+    end;
+    SetLength(Chosen, N);
   end;
 
 begin
@@ -637,54 +966,15 @@ begin
   if MaxResults < 1 then
     MaxResults := 1;
   SetLength(Result, 0);
-  for S := 0 to 5 do
-  begin
-    Counts[S] := 0;
-    SetLength(BySlot[S], 0);
-  end;
-  MainN := 0;
-  SideN := 0;
-  SetLength(Mains, 0);
-  SetLength(Sides, 0);
-  for I := 0 to High(Pool) do
-    if Pool[I].Kind = 'weapon' then
-    begin
-      if Pool[I].SlotType = 'sidearm' then
-        PushItem(Sides, SideN, Pool[I])
-      else
-        PushItem(Mains, MainN, Pool[I]);
-    end
-    else
-    begin
-      Slot := GearSlotIndex(Pool[I].Slot);
-      if Slot >= 0 then
-        PushItem(BySlot[Slot], Counts[Slot], Pool[I]);
-    end;
-  SetLength(Mains, MainN);
-  SetLength(Sides, SideN);
-  for S := 0 to 5 do
-    SetLength(BySlot[S], Counts[S]);
-
-  HasProbe := False;
-  Probe := EmptyItem;
-  TmpD := -1;
-  for I := 0 to High(Mains) do
-    if (not Mains[I].IsExotic) and (Mains[I].BaseDamage * Mains[I].Rpm > TmpD) then
-    begin
-      TmpD := Mains[I].BaseDamage * Mains[I].Rpm;
-      Probe := Mains[I];
-      HasProbe := True;
-    end;
-  if not HasProbe and (Length(Mains) > 0) then
-  begin
-    Probe := Mains[0];
-    HasProbe := True;
-  end;
+  SplitPool;
+  ChooseDefaultProbe;
+  PrepareWorth;
 
   Note(5, 'Recherche des pièces');
   BeamN := 1;
   SetLength(Beam, 1);
   Beam[0].L := EmptyLoadout;
+  Beam[0].Probe := DefaultProbe;
   Beam[0].Rank := RankOf(Beam[0].L);
 
   for S := 0 to 5 do
@@ -700,29 +990,12 @@ begin
     else
       for B := 0 to BeamN - 1 do
       begin
-        GearN := Counts[Slot];
-        SetLength(Worth, GearN);
-        SetLength(Idx, GearN);
-        for I := 0 to GearN - 1 do
-        begin
-          Idx[I] := I;
-          Worth[I] := CheapWorth(BySlot[Slot][I], Cat, Req);
-        end;
-        for I := 0 to GearN - 2 do
-          for C := I + 1 to GearN - 1 do
-            if Worth[Idx[C]] > Worth[Idx[I]] then
-            begin
-              TmpI := Idx[I];
-              Idx[I] := Idx[C];
-              Idx[C] := TmpI;
-            end;
-        if GearN > 18 then
-          GearN := 18;
+        GearN := Min(Counts[Slot], 18);
         C := 0;
         I := 0;
         while (I < GearN) and (C < BRANCH) do
         begin
-          Cand := BySlot[Slot][Idx[I]];
+          Cand := BySlot[Slot][SlotOrdered[Slot][I]];
           if CanPlaceGear(Beam[B].L, Cand, Slot, Req) then
           begin
             Trial := Beam[B].L;
@@ -733,15 +1006,6 @@ begin
           end;
           Inc(I);
         end;
-        if SlotLocked(Req, Slot) then
-          for I := 0 to Counts[Slot] - 1 do
-            if MatchesLock(Req, Slot, BySlot[Slot][I]) and CanPlaceGear(Beam[B].L, BySlot[Slot][I], Slot, Req) then
-            begin
-              Trial := Beam[B].L;
-              Trial.Slots[Slot] := BySlot[Slot][I];
-              Trial.Filled[Slot] := True;
-              Consider(NextBeam, NextN, Trial);
-            end;
       end;
     KeepBest(NextBeam, NextN, BEAM_WIDTH);
     Beam := NextBeam;
@@ -752,90 +1016,191 @@ begin
   SeedN := 0;
   SetLength(Seeds, 0);
   for I := 0 to BeamN - 1 do
-    Consider(Seeds, SeedN, Beam[I].L);
-  Note(60, 'Ensembles et marques');
+    ConsiderFull(Seeds, SeedN, Beam[I].L);
+  Note(58, 'Ensembles et marques');
+  PlaceRequiredGroups;
   for I := 0 to High(Cat.Sets) do
   begin
     if (Req.RequireSetId <> '') and (Cat.Sets[I].Id <> Req.RequireSetId) then
       Continue;
-    PlaceSeed(Cat.Sets[I].Id);
+    PlaceSetSeed(Cat.Sets[I].Id);
   end;
-  KeepBest(Seeds, SeedN, 16);
+  if BeamN > 0 then
+  begin
+    Trial := Beam[0].L;
+    PlaceExoticSeeds(Trial);
+    for I := 0 to High(Cat.Brands) do
+      PlaceBrandSeed(Trial, Cat.Brands[I].Id);
+  end;
+  KeepBest(Seeds, SeedN, SEEDS_KEPT);
 
-  Note(75, 'Amélioration locale');
+  Note(68, 'Amélioration locale');
   for B := 0 to SeedN - 1 do
-    for Pass := 1 to 2 do
-      for S := 0 to 5 do
-      begin
-        Slot := SLOT_ORDER[S];
-        if SlotLocked(Req, Slot) then
-          Continue;
-        for I := 0 to Counts[Slot] - 1 do
-        begin
-          Cand := BySlot[Slot][I];
-          Trial := Seeds[B].L;
-          Trial.Filled[Slot] := False;
-          Trial.Slots[Slot] := EmptyItem;
-          if not CanPlaceGear(Trial, Cand, Slot, Req) then
-            Continue;
-          Trial.Slots[Slot] := Cand;
-          Trial.Filled[Slot] := True;
-          TmpD := RankOf(Trial);
-          if TmpD > Seeds[B].Rank + 0.0001 then
-          begin
-            Seeds[B].L := Trial;
-            Seeds[B].Rank := TmpD;
-          end;
-        end;
-      end;
+    Improve(Seeds[B], 4);
+  KeepBest(Seeds, SeedN, SeedN);
+  for B := 0 to Min(2, SeedN) - 1 do
+    PairRefine(Seeds[B]);
 
-  Note(88, 'Choix des armes');
+  Note(78, 'Synergies d''armes');
+  if (SeedN > 0) and (Req.WeaponClass[0] = '') and (Req.LockedWeaponRef[0] = '') then
+    PlaceWeaponClassSeeds(Seeds[0]);
+
+  Note(86, 'Choix des armes et affinage');
   FinalN := 0;
   SetLength(Finals, 0);
-  SetLength(SeenSig, 0);
   for B := 0 to SeedN - 1 do
+    Finish(Seeds[B]);
+  SelectResults(Result);
+  Note(100, 'Terminé');
+end;
+
+function FindAlternatives(Cat: TCatalog; const Pool: array of TItem; const ReqIn: TBuildRequest;
+  const L: TLoadout; Position, Count: Integer): TAlternativeArray;
+var
+  Req, Freed: TBuildRequest;
+  I, J, N, Index: Integer;
+  It, Current: TItem;
+  T: TLoadout;
+  Base: Double;
+  Entry: TAlternative;
+  HasCurrent: Boolean;
+
+  { Une arme secondaire ou de poing se compare une fois prise en main. }
+  function Value(const Build: TLoadout): Double;
+  var
+    B: TLoadout;
   begin
-    L := Seeds[B].L;
-    L.Specialization := Req.Specialization;
-    AttachWeapons(L);
-    if not LoadoutRespects(L, Req) then
-      Continue;
-    Sig := '';
-    for S := 0 to 5 do
-      if L.Filled[S] then
-        Sig := Sig + L.Slots[S].RefId + '/' + IntToStr(L.Slots[S].Uid) + '|';
-    if L.HasPrimary then
-      Sig := Sig + 'P' + L.Primary.RefId;
-    Dup := False;
-    for K := 0 to High(SeenSig) do
-      if SeenSig[K] = Sig then
-        Dup := True;
-    if Dup then
-      Continue;
-    SetLength(SeenSig, Length(SeenSig) + 1);
-    SeenSig[High(SeenSig)] := Sig;
-    if FinalN > High(Finals) then
-      SetLength(Finals, FinalN + 8);
-    Finals[FinalN].Loadout := L;
-    Finals[FinalN].Score := ScoreLoadout(L, Cat, Req);
-    Inc(FinalN);
+    B := Build;
+    if Position = POS_SECONDARY then
+    begin
+      B.Primary := Build.Secondary;
+      B.HasPrimary := Build.HasSecondary;
+    end
+    else if Position = POS_SIDEARM then
+    begin
+      B.Primary := Build.Sidearm;
+      B.HasPrimary := Build.HasSidearm;
+    end;
+    Result := ScoreLoadout(B, Cat, Req, False).Total;
   end;
 
-  for I := 0 to FinalN - 2 do
-    for R := I + 1 to FinalN - 1 do
-      if Finals[R].Score.Total > Finals[I].Score.Total then
+begin
+  SetLength(Result, 0);
+  if (Position < 0) or (Position > POS_SIDEARM) then
+    Exit;
+  Req := ReqIn;
+  ApplyObjectivePreset(Req);
+  { La position étudiée est libérée : on veut voir ce qu'on pourrait mettre à la place. }
+  Freed := Req;
+  if Position <= 5 then
+  begin
+    Freed.LockedRef[Position] := '';
+    Freed.LockedUid[Position] := 0;
+    Freed.RequiredTalent[Position] := '';
+    HasCurrent := L.Filled[Position];
+    Current := L.Slots[Position];
+  end
+  else
+  begin
+    Freed.LockedWeaponRef[Position - POS_PRIMARY] := '';
+    case Position of
+      POS_PRIMARY:
       begin
-        TmpRes := Finals[I];
-        Finals[I] := Finals[R];
-        Finals[R] := TmpRes;
+        Freed.RequiredWeaponTalent := '';
+        Freed.WeaponClass[0] := '';
+        HasCurrent := L.HasPrimary;
+        Current := L.Primary;
       end;
+      POS_SECONDARY:
+      begin
+        Freed.WeaponClass[1] := '';
+        HasCurrent := L.HasSecondary;
+        Current := L.Secondary;
+      end;
+    else
+      HasCurrent := L.HasSidearm;
+      Current := L.Sidearm;
+    end;
+  end;
+  Base := Value(L);
+  N := 0;
+  for I := 0 to High(Pool) do
+  begin
+    It := Pool[I];
+    if Position <= 5 then
+    begin
+      if (It.Kind = 'weapon') or (GearSlotIndex(It.Slot) <> Position) then
+        Continue;
+    end
+    else if (It.Kind <> 'weapon') or ((Position = POS_SIDEARM) <> (It.SlotType = 'sidearm')) then
+      Continue;
+    if HasCurrent and (It.RefId = Current.RefId) and (It.Uid = Current.Uid) then
+      Continue;
+    if not AdmitCandidate(Cat, Freed, Position, It) then
+      Continue;
+    T := L;
+    if Position <= 5 then
+    begin
+      T.Filled[Position] := False;
+      T.Slots[Position] := EmptyItem;
+      if not CanPlaceGear(T, It, Position, Freed) then
+        Continue;
+      T.Slots[Position] := It;
+      T.Filled[Position] := True;
+    end
+    else
+    begin
+      case Position of
+        POS_PRIMARY: T.HasPrimary := False;
+        POS_SECONDARY: T.HasSecondary := False;
+      else
+        T.HasSidearm := False;
+      end;
+      if It.IsExotic and (ExoticWeaponCount(T) >= 1) then
+        Continue;
+      if UidUses(T, It.Uid) >= Max(1, It.Quantity) then
+        Continue;
+      case Position of
+        POS_PRIMARY:
+        begin
+          T.Primary := It;
+          T.HasPrimary := True;
+        end;
+        POS_SECONDARY:
+        begin
+          T.Secondary := It;
+          T.HasSecondary := True;
+        end;
+      else
+        T.Sidearm := It;
+        T.HasSidearm := True;
+      end;
+    end;
+    if Position <= POS_PRIMARY then
+      TunePosition(Cat, Freed, T, Position);
+    if Position <= 5 then
+      Entry.Item := T.Slots[Position]
+    else if Position = POS_PRIMARY then
+      Entry.Item := T.Primary
+    else
+      Entry.Item := It;
+    Entry.Delta := Value(T) - Base;
+    Entry.Respects := LoadoutRespects(T, Freed) and
+      (StatDeficit(ScoreLoadout(T, Cat, Req, False), Req) <= 0);
 
-  if FinalN > MaxResults then
-    FinalN := MaxResults;
-  SetLength(Result, FinalN);
-  for I := 0 to FinalN - 1 do
-    Result[I] := Finals[I];
-  Note(100, 'Terminé');
+    { Insertion triée : les builds conformes d'abord, puis par écart. }
+    Index := 0;
+    while (Index < N) and not ((Entry.Respects and not Result[Index].Respects) or
+          ((Entry.Respects = Result[Index].Respects) and (Entry.Delta > Result[Index].Delta))) do
+      Inc(Index);
+    SetLength(Result, N + 1);
+    for J := N downto Index + 1 do
+      Result[J] := Result[J - 1];
+    Result[Index] := Entry;
+    Inc(N);
+  end;
+  if (Count > 0) and (N > Count) then
+    SetLength(Result, Count);
 end;
 
 end.
