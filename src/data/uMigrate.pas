@@ -9,6 +9,7 @@ uses
 
 function ApplyMigrations(Session: TDbSession): Integer;
 procedure ApplyFrenchNames(Session: TDbSession);
+procedure ApplyMetaBuilds(Session: TDbSession);
 procedure ReloadReference(Session: TDbSession);
 function AppliedVersions(Session: TDbSession): string;
 
@@ -23,7 +24,9 @@ uses
 
 const
   { Keep in sync with the revision written by sql/seeds/french_names.sql. }
-  FrenchRevision = 'bddfr-dev-2';
+  FrenchRevision = 'bddfr-dev-4';
+  { Keep in sync with META_REVISION in tools/build_meta.py. }
+  MetaRevision = 'meta-y8s4-1';
 
 function ListScripts(const Dir: string): TStringList;
 var
@@ -179,34 +182,37 @@ begin
     end;
     Session.Commit;
     ApplyFrenchNames(Session);
+    ApplyMetaBuilds(Session);
   finally
     Q.Free;
     Names.Free;
   end;
 end;
 
-procedure ApplyFrenchNames(Session: TDbSession);
+{ Rejoue un script de données (seed) quand la révision notée dans ref_meta
+  diffère de celle attendue par cette version de l'application. }
+procedure ApplySeed(Session: TDbSession; const Path, MetaKey, Revision, Caption: string);
 var
-  Path, Rev: string;
+  Rev: string;
   Q: TSQLQuery;
 begin
-  Path := Session.Config.FrenchScript;
   if not FileExists(Path) then
-    raise Exception.Create('Script des noms français introuvable : ' + Path);
+    raise Exception.Create('Script ' + Caption + ' introuvable : ' + Path);
   Session.Start;
   Q := TSQLQuery.Create(nil);
   try
     try
       Q.Database := Session.Conn;
       Q.Transaction := Session.Tran;
-      Q.SQL.Text := 'SELECT meta_value FROM ref_meta WHERE meta_key = ''french_names_rev''';
+      Q.SQL.Text := 'SELECT meta_value FROM ref_meta WHERE meta_key = :k';
+      Q.ParamByName('k').AsString := MetaKey;
       Q.Open;
       if not Q.Eof then
         Rev := Q.Fields[0].AsString
       else
         Rev := '';
       Q.Close;
-      if Rev = FrenchRevision then
+      if Rev = Revision then
       begin
         Session.Commit;
         Exit;
@@ -220,6 +226,18 @@ begin
   finally
     Q.Free;
   end;
+end;
+
+procedure ApplyFrenchNames(Session: TDbSession);
+begin
+  ApplySeed(Session, Session.Config.FrenchScript, 'french_names_rev', FrenchRevision,
+    'des noms français');
+end;
+
+procedure ApplyMetaBuilds(Session: TDbSession);
+begin
+  ApplySeed(Session, Session.Config.MetaBuildsScript, 'meta_builds_rev', MetaRevision,
+    'des builds méta');
 end;
 
 procedure ReloadReference(Session: TDbSession);

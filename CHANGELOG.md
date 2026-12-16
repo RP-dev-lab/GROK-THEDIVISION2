@@ -1,5 +1,24 @@
 # Journal des versions
 
+## En cours — noms français et builds méta
+
+### Noms français
+- Pièces nommées, exotiques, pièces d'ensemble et de marque, armes nommées et talents :
+  appariement à la main avec BDDFr (`tools/french_aliases.py`). Couverture passée de
+  273 à 499 pièces sur 519, de 134 à 282 armes sur 292, de 141 à 361 talents sur 386.
+- Corrige des talents mal traduits par le rapprochement automatique (Depuis les ombres /
+  À la lumière inversés, Max BPM, Un pour tous, Resolved, Flashpoint…).
+- Les objets récents absents de BDDFr (Fafnir, Iron Will, Loaded for Bear, Apex Protocol,
+  Field General…) restent en anglais.
+
+### Builds méta
+- Sept builds DPS méta de la saison Y8S4 « Spearfall » ajoutés à l'onglet Builds
+  (Striker, Fureur du chasseur, Iron Will, Ember Engine), avec sources et conseils.
+- « Voir » et la comparaison complètent les attributs non précisés par les meilleurs jets.
+
+### Correctif
+- `dbtool` compile de nouveau (unité `uTargetPool` manquante).
+
 ## En cours — écran du générateur
 
 ### Fiche du build
