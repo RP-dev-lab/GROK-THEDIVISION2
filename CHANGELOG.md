@@ -1,5 +1,24 @@
 # Journal des versions
 
+## En cours — écran du générateur
+
+### Fiche du build
+- Le build sélectionné s'affiche en cartes : six pièces puis trois armes, avec
+  l'emplacement, la rareté (exotique, nommé, ensemble, haut de gamme), la marque,
+  chaque attribut avec sa couleur (rouge, bleu, jaune), sa valeur et son maximum
+  quand il n'est pas atteint, les mods et le talent avec sa description.
+- Colonne « Totaux » : score et répartition dégâts / tank / compétence / utilité,
+  nombre de cœurs de chaque couleur, statistiques clés, bonus de marques et
+  d'ensembles (pièces portées sur pièces requises, paliers actifs en clair),
+  somme des attributs et liste des talents.
+- La colonne passe sous les cartes quand la fenêtre est étroite ; thème sombre pris en charge.
+- « Exporter l'image… » enregistre la fiche en PNG.
+- L'ancien texte reste dans l'onglet « Détail du calcul ».
+
+### Réglages
+- Chaque liste du générateur a un libellé ; les boutons sont regroupés sur une ligne.
+- La liste des résultats montre le rang, le score, les cœurs et les pièces maîtresses.
+
 ## 1.2 — 16 décembre 2026
 
 Données de jeu inchangées.
